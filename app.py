@@ -2807,7 +2807,7 @@ def evaluate_pre_match(h_name, a_name, h_abbr, a_abbr, h_mom, a_mom, disp_odd, f
     is_ou_pick = mkt_type in ("O25", "U25", "O15", "U35")
     has_xray_shelter = bool(
         (mkt_type == "CARD_O" and odds_xray.get("counter_card_signal"))
-        or (mkt_type == "BTTS_YES" and (odds_xray.get("three_goal_corridor") or odds_xray.get("fav_team_goal_conflict")))
+        or (mkt_type == "BTTS_YES" and (odds_xray.get("three_goal_corridor") or odds_xray.get("fav_team_goal_conflict")) and min(safe_float(m4.get("lam_h_struct"), 1.2), safe_float(m4.get("lam_a_struct"), 1.2)) >= 1.15)
         or (mkt_type in ("HT_U", "U25") and (odds_xray.get("quarter_draw_lock") or odds_xray.get("second_half_loaded")))
     )
     m4["has_xray_shelter"] = has_xray_shelter
