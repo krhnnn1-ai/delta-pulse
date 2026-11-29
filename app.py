@@ -1182,7 +1182,7 @@ def fetch_and_analyze_roster(args):
         roster_cache[ev_id] = res
     return match_title, res
 # ==================== MODÜL 3A/6: VERİ KALİTESİ, İDDAA MARJ MOTORU VE ÇAPRAZ DEĞER ====================
-MODEL_VERSION = "M5.4.0_SHARP_ANCHOR"
+MODEL_VERSION = "M5.4.1_CLEAN_DISCIPLINE"
 
 
 LEAGUE_GOAL_AVG = {
@@ -1431,7 +1431,7 @@ def _compute_bookmaker_anchored_prob(pick_str, struct_prob_pct, af_odds, oa_d, f
     if "Kart Üst" in pk and xr.get("counter_card_signal"):
         shelter_boost += 5.5
     if "Korner Alt" in pk and xr.get("cor_matrix_trap"):
-        shelter_boost += 5.5
+        shelter_boost += 0.0
     if "Karşılıklı Gol Var" in pk and (xr.get("three_goal_corridor") or xr.get("fav_team_goal_conflict")):
         shelter_boost += 4.5
     if ("İlk Yarı 1.5 Gol Alt" in pk or "2.5 Gol Alt" in pk) and (xr.get("quarter_draw_lock") or xr.get("second_half_loaded")):
@@ -2192,16 +2192,20 @@ def compute_conditional_twin_memory_bonus(mkt_code, curr_ctx, lig_adi=""):
     return 0
 
 def _calibrate_decision_score_by_market_and_band(raw_prob_pct, mkt_type="WIN", max_allowed_conf=90, has_xray_shelter=False):
-    # M5.4: Büro çapası veya tezatlık sığınağı onaylı yan pazarlar artık Ana Kasa (%78-%84) bandına çıkabilir!
-    if has_xray_shelter:
+    # M5.4.1 Pazar Disiplini: Zararlı pazarlar (COR_U, TEAM_O15) Ana Kasa'ya kesinlikle giremez!
+    if mkt_type == "COR_U":
+        max_allowed_conf = min(max_allowed_conf, 71)
+    elif mkt_type in ("TEAM_O15", "U25", "CARD_U"):
+        max_allowed_conf = min(max_allowed_conf, 73)
+    elif has_xray_shelter:
         max_allowed_conf = min(max_allowed_conf, 84)
     else:
-        if mkt_type in ("COR_U", "CARD_O", "CARD_U"):
-            max_allowed_conf = min(max_allowed_conf, 79)
-        elif mkt_type in ("BTTS_YES", "O25", "U25", "TEAM_O15"):
+        if mkt_type == "CARD_O":
             max_allowed_conf = min(max_allowed_conf, 80)
+        elif mkt_type in ("BTTS_YES", "O25"):
+            max_allowed_conf = min(max_allowed_conf, 78)
         elif mkt_type == "COR_O":
-            max_allowed_conf = min(max_allowed_conf, 81)
+            max_allowed_conf = min(max_allowed_conf, 80)
 
     p = min(92.0, max(5.0, float(raw_prob_pct))) / 100.0
     fin_map = MEM.get("finished_cache", {})
@@ -2448,11 +2452,9 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
             u_cor_o = cor_prob_main + 8 + safe_int(x_bon.get("COR_O"), 0) + (5 if real_cor >= 12.5 else 0) + (4 if (high_shot_explosion_risk or ou_trap or side_trap) else 0) + compute_conditional_twin_memory_bonus("COR_O", curr_ctx, lig_adi)
             candidates.append((u_cor_o, f"🚩 {cor_line}", cor_prob_main))
 
-        if (not is_uk_lig and real_cor <= 7.0 and p_cor_u95 >= 78 and sh_sum <= 19.0 and not is_blowout) or (xray.get("cor_matrix_trap") and p_cor_u95 >= 68):
-            cor_u_lbl = "🚩 8.5 Korner Alt" if (real_cor <= 6.2 and p_cor_u85 >= 76) else "🚩 9.5 Korner Alt"
-            cor_u_pr = p_cor_u85 if "8.5" in cor_u_lbl else p_cor_u95
-            u_cor_u = cor_u_pr + 5 + safe_int(x_bon.get("COR_U"), 0) + compute_conditional_twin_memory_bonus("COR_U", curr_ctx, lig_adi)
-            candidates.append((u_cor_u, cor_u_lbl, cor_u_pr))
+        if not is_uk_lig and real_cor <= 6.8 and p_cor_u95 >= 78 and sh_sum <= 18.5 and not is_blowout and abs(fav_val) <= 165:
+            u_cor_u = p_cor_u95 - 4 + compute_conditional_twin_memory_bonus("COR_U", curr_ctx, lig_adi)
+            candidates.append((u_cor_u, "🚩 9.5 Korner Alt", min(71, p_cor_u95)))
 
     # 2) KADEMELİ ALT MERDİVENİ (Asya -0.25 Kapanı & 2.Yarı Gol Yığılması Bonuslu)
     mkt_says_under = (0.0 < nv_o25 <= 46.5) or (safe_float(af_d.get("u25_odd"), 0.0) >= 1.55 and safe_float(af_d.get("u25_odd"), 9.9) <= 1.88) or xray.get("quarter_draw_lock", False)
@@ -2558,7 +2560,7 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
             return False
         if "Korner Üst" in pk_lbl and one_sided_cor_trap:
             return False
-        if "Takım Golü 1.5 Üst" in pk_lbl and (is_team_o15_banned_lig or whale_against_fav):
+        if "8.5 Korner Alt" in pk_lbl or "Takım Golü 1.5 Üst" in pk_lbl:
             return False
         if ("1X" in pk_lbl or "X2" in pk_lbl or "Kazanır" in pk_lbl) and whale_against_fav:
             return False
@@ -2649,60 +2651,47 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
 
         _push_cand(c_u, c_pk, c_pr, min_prob_req=62)
 
-    # EMNİYET SÜBABI: %100 Gerçek İddaa Bülteni Pazarları & Piyasa Kalkanı
+    # EMNİYET SÜBABI (M5.4.1): Zorlama KG Var Çöplüğü Kaldırıldı -> Kaleler (HT_U, CARD_O, U35) Öncelikli!
     if not filtered_cands:
-        safe_fallbacks = [
-            (p_o25 + 13 + ou_trap_pen, "Maç 2.5 Gol Üst", p_o25),
-            (p_btts_yes + 12 + safe_int(x_bon.get("BTTS_YES"), 0), "Karşılıklı Gol Var", p_btts_yes),
-        ]
-        if ou_val >= 3.25 or mkt_expects_goals or lam_tot >= 3.10:
-            safe_fallbacks.append((p_o35 + 13 + ou_trap_pen, "Maç 3.5 Gol Üst", max(52, p_o35)))
-            safe_fallbacks.append((p_ht_o15 + 11, "İlk Yarı 1.5 Gol Üst", max(48, p_ht_o15)))
-            safe_fallbacks.append((p_ht_o05 + 10, "İlk Yarı 0.5 Gol Üst", p_ht_o05))
-        if not whale_against_fav and fav_val <= -160 and p_fav_o15 >= 58:
-            safe_fallbacks.append((p_fav_o15 + 15, ms_fav_o15_lbl, p_fav_o15))
-        if not is_team_o15_banned_lig and not whale_against_fav and fav_lam >= 1.95 and p_team >= 62:
-            safe_fallbacks.append((p_team + 14, f"{fav_team} Takım Golü 1.5 Üst", p_team))
-        if odd_mode == "GLOBAL":
-            safe_fallbacks.append((p_dc_o15 + 14, f"{dc_tag} & 1.5 Gol Üst", p_dc_o15))
+        safe_fallbacks = []
+        if not mkt_blocks_htu15 and lam_tot <= 2.60 and p_ht_u15 >= 68:
+            safe_fallbacks.append((p_ht_u15 + 14 + safe_int(x_bon.get("HT_U"), 0), "İlk Yarı 1.5 Gol Alt", p_ht_u15))
+        if props_open and ((card_prob_main >= 62 and not is_blowout) or xray.get("counter_card_signal")):
+            safe_fallbacks.append((max(63, card_prob_main) + 14 + safe_int(x_bon.get("CARD_O"), 0), f"🟨 {card_line}", max(63, card_prob_main)))
+        if not mkt_expects_goals and lam_tot <= 2.65 and not uk_or_heavy_fav_collapse and not it2_second_half_boom:
+            safe_fallbacks.append((p_u35 + 11, "Maç 3.5 Gol Alt", p_u35))
+            if p_btts_no >= 60 and min_lam <= 0.92 and not side_trap:
+                safe_fallbacks.append((p_btts_no + 11, "Karşılıklı Gol Yok", p_btts_no))
+            if p_u25 >= 58 and not is_uk_lig and not ou_trap:
+                safe_fallbacks.append((p_u25 + 9 + ou_trap_pen, "Maç 2.5 Gol Alt", p_u25))
 
-        if lam_tot < 2.80 and not mkt_expects_goals:
-            safe_fallbacks.extend([
-                (p_u25 + 11 + ou_trap_pen + safe_int(x_bon.get("U25"), 0), "Maç 2.5 Gol Alt", p_u25),
-                (p_btts_no + 10, "Karşılıklı Gol Yok", p_btts_no),
-                (p_ht_u15 + 9 + safe_int(x_bon.get("HT_U"), 0), "İlk Yarı 1.5 Gol Alt", p_ht_u15),
-                (p_u35 + 8, "Maç 3.5 Gol Alt", p_u35),
-            ])
-        else:
-            safe_fallbacks.append((p_ht_o05 + 9, "İlk Yarı 0.5 Gol Üst", p_ht_o05))
+        if not whale_against_fav and fav_val <= -165 and p_fav_o15 >= 58:
+            safe_fallbacks.append((p_fav_o15 + 14, ms_fav_o15_lbl, p_fav_o15))
+        if props_open and not one_sided_cor_trap and cor_prob_main >= 65 and real_cor >= 10.8 and not inj_wing:
+            safe_fallbacks.append((cor_prob_main + 13, f"🚩 {cor_line}", cor_prob_main))
 
-        if props_open:
-            if not one_sided_cor_trap and cor_prob_main >= 65 and real_cor >= 10.6 and not inj_wing:
-                safe_fallbacks.insert(0, (cor_prob_main + 14, f"🚩 {cor_line}", cor_prob_main))
-            elif (not is_uk_lig and p_cor_u95 >= 76 and real_cor <= 7.0 and sh_sum <= 19.5 and not is_blowout) or (xray.get("cor_matrix_trap") and p_cor_u95 >= 66):
-                safe_fallbacks.append((p_cor_u95 + 10 + safe_int(x_bon.get("COR_U"), 0), "🚩 9.5 Korner Alt", p_cor_u95))
-            if (card_prob_main >= 63 and not is_blowout) or xray.get("counter_card_signal"):
-                safe_fallbacks.append((max(63, card_prob_main) + 12 + safe_int(x_bon.get("CARD_O"), 0), f"🟨 {card_line}", max(63, card_prob_main)))
+        if mkt_expects_goals or ou_val >= 3.0 or lam_tot >= 2.75:
+            safe_fallbacks.append((p_ht_o05 + 11, "İlk Yarı 0.5 Gol Üst", p_ht_o05))
+            safe_fallbacks.append((p_o25 + 10 + ou_trap_pen, "Maç 2.5 Gol Üst", p_o25))
+            if min_lam >= 1.18 and p_btts_yes >= 60:
+                safe_fallbacks.append((p_btts_yes + 10 + safe_int(x_bon.get("BTTS_YES"), 0), "Karşılıklı Gol Var", p_btts_yes))
+            if ou_val >= 3.25 or lam_tot >= 3.15:
+                safe_fallbacks.append((p_o35 + 11 + ou_trap_pen, "Maç 3.5 Gol Üst", max(52, p_o35)))
+
+        # Gerçekten iki takımda da net gol beklentisi yoksa zorlama KG Var sadece düşük puanlı (PAS) son çare olur
+        if min_lam >= 1.15 and not is_locked_match:
+            safe_fallbacks.append((p_btts_yes + 6, "Karşılıklı Gol Var", min(64, p_btts_yes)))
 
         safe_fallbacks.sort(key=lambda x: x[0], reverse=True)
         for s_u, s_pk, s_pr in safe_fallbacks:
-            if "3.5 Gol Alt" in s_pk and (uk_or_heavy_fav_collapse or it2_second_half_boom or mkt_expects_goals):
-                continue
-            if _push_cand(s_u, s_pk, s_pr, min_prob_req=48):
+            if _push_cand(s_u, s_pk, s_pr, min_prob_req=50):
                 break
 
         if not filtered_cands:
-            if not whale_against_fav and fav_val <= -170:
-                filtered_cands.append((max(62, p_fav_o15) + 12, ms_fav_o15_lbl, max(60, p_fav_o15)))
-            elif ou_val >= 3.5 or mkt_expects_goals:
-                filtered_cands.append((73, "Maç 3.5 Gol Üst" if _get_cand_chk_odd("Maç 2.5 Gol Üst", p_o25) < min_tr_odd else "Maç 2.5 Gol Üst", max(54, p_o35 if _get_cand_chk_odd("Maç 2.5 Gol Üst", p_o25) < min_tr_odd else p_o25)))
-            elif props_open and not one_sided_cor_trap and cor_prob_main >= 65:
-                filtered_cands.append((cor_prob_main + 12, f"🚩 {cor_line}", cor_prob_main))
-            elif lam_tot >= 2.60:
-                filtered_cands.append((74, "Maç 2.5 Gol Üst" if p_o25 >= p_btts_yes else "Karşılıklı Gol Var", max(58, max(p_o25, p_btts_yes))))
+            if not mkt_expects_goals and lam_tot <= 2.65:
+                filtered_cands.append((66, "İlk Yarı 1.5 Gol Alt" if not mkt_blocks_htu15 else "Maç 3.5 Gol Alt", 62))
             else:
-                filtered_cands.append((74, "Maç 2.5 Gol Alt" if p_u25 >= 52 else "Karşılıklı Gol Var", max(58, p_u25 if p_u25 >= 52 else p_btts_yes)))
-
+                filtered_cands.append((65, "Maç 2.5 Gol Üst", 60))
     candidates = filtered_cands
     candidates.sort(key=lambda x: x[0], reverse=True)
     best_u, best_pick, true_prob = candidates[0]
@@ -2818,7 +2807,6 @@ def evaluate_pre_match(h_name, a_name, h_abbr, a_abbr, h_mom, a_mom, disp_odd, f
     is_ou_pick = mkt_type in ("O25", "U25", "O15", "U35")
     has_xray_shelter = bool(
         (mkt_type == "CARD_O" and odds_xray.get("counter_card_signal"))
-        or (mkt_type == "COR_U" and odds_xray.get("cor_matrix_trap"))
         or (mkt_type == "BTTS_YES" and (odds_xray.get("three_goal_corridor") or odds_xray.get("fav_team_goal_conflict")))
         or (mkt_type in ("HT_U", "U25") and (odds_xray.get("quarter_draw_lock") or odds_xray.get("second_half_loaded")))
     )
