@@ -4164,6 +4164,7 @@ def _extract_archived_match_odd(m):
         return safe_float(m_rgx.group(1), 1.45)
     return estimate_iddaa_odd(m.get("pick", ""), 0.0, safe_int(m.get("conf"), 70))
 
+
 def run_m50_spectrum_audit(fin_list):
     if not fin_list:
         return None
@@ -4178,6 +4179,7 @@ def run_m50_spectrum_audit(fin_list):
     sim_w, sim_t = 0, 0
     book_w, book_t = 0, 0
     cons_w, cons_t = 0, 0
+    loss_lines = []
 
     def _eval_any_pick_on_ft(pk_test, m_obj):
         if not pk_test:
@@ -4195,7 +4197,6 @@ def run_m50_spectrum_audit(fin_list):
         if "3.5 Kart Üst" in pk_test: return t_crd_ >= 4
         if "4.5 Kart Alt" in pk_test: return t_crd_ <= 4
         return evaluate_ft_result(pk_test, m_obj.get("h_name", ""), m_obj.get("a_name", ""), hs_, as__, m_obj.get("ht_h_score"), m_obj.get("ht_a_score"))
-    loss_lines = []
 
     for m in fin_list:
         if not isinstance(m, dict) or "h_score" not in m:
@@ -4233,7 +4234,8 @@ def run_m50_spectrum_audit(fin_list):
                 flt_units += (m_odd - 1.0)
             else:
                 flt_units -= 1.0
-                m4_ref = m.get("m4") or {}
+
+        m4_ref = m.get("m4") or {}
         s_pk = m.get("sim_only_pick") or m4_ref.get("sim_only_pick")
         b_pk = m.get("book_only_pick") or m4_ref.get("book_only_pick")
         if s_pk and b_pk:
@@ -4278,7 +4280,7 @@ def run_m50_spectrum_audit(fin_list):
         "ak_u": round(ak_units, 2), "ak_roi": ak_roi_pct,
         "flt_w": flt_w, "flt_t": flt_t, "flt_r": int(round(flt_w * 100.0 / max(1, flt_t))) if flt_t > 0 else 0,
         "flt_u": round(flt_units, 2), "flt_roi": flt_roi_pct,
-        "mkt_stats": mkt_stats, "spec_pot": spectrum_potentials, "losses": loss_lines
+        "mkt_stats": mkt_stats, "spec_pot": spectrum_potentials, "losses": loss_lines,
         "sim_str": f"{sim_w}/{sim_t} (%{int(round(sim_w*100.0/max(1,sim_t)))})" if sim_t > 0 else "Veri Toplanıyor (Yeni Maçlarla Başlar)",
         "book_str": f"{book_w}/{book_t} (%{int(round(book_w*100.0/max(1,book_t)))})" if book_t > 0 else "Veri Toplanıyor",
         "cons_str": f"{cons_w}/{cons_t} (%{int(round(cons_w*100.0/max(1,cons_t)))})" if cons_t > 0 else "Veri Toplanıyor",
