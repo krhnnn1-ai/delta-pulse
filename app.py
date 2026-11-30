@@ -249,9 +249,6 @@ def save_persistent_store():
             "finished_cache": MEM.get("finished_cache", {}),
             "history_scores": MEM.get("history_scores", {}),
             "live_signals": MEM.get("live_signals", {}),
-            "team_hist_cache": th_cache,
-            "af_daily_cache": MEM.get("af_daily_cache", {}),
-            "odds_api_cache": MEM.get("odds_api_cache", {}),
             "twin_memory_stats": MEM.get("twin_memory_stats", {}),
             "base_w": safe_int(MEM.get("base_w"), 0),
             "base_t": safe_int(MEM.get("base_t"), 0),
@@ -1182,7 +1179,7 @@ def fetch_and_analyze_roster(args):
         roster_cache[ev_id] = res
     return match_title, res
 # ==================== MODÜL 3A/6: VERİ KALİTESİ, İDDAA MARJ MOTORU VE ÇAPRAZ DEĞER ====================
-MODEL_VERSION = "M5.4.1_CLEAN_DISCIPLINE"
+MODEL_VERSION = "M5.4.2_DUAL_REFEREE"
 
 
 LEAGUE_GOAL_AVG = {
@@ -2670,17 +2667,17 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
         if props_open and not one_sided_cor_trap and cor_prob_main >= 65 and real_cor >= 10.8 and not inj_wing:
             safe_fallbacks.append((cor_prob_main + 13, f"🚩 {cor_line}", cor_prob_main))
 
-        if mkt_expects_goals or ou_val >= 3.0 or lam_tot >= 2.75:
-            safe_fallbacks.append((p_ht_o05 + 11, "İlk Yarı 0.5 Gol Üst", p_ht_o05))
-            safe_fallbacks.append((p_o25 + 10 + ou_trap_pen, "Maç 2.5 Gol Üst", p_o25))
-            if min_lam >= 1.18 and p_btts_yes >= 60:
+        if mkt_expects_goals or ou_val >= 3.0 or lam_tot >= 2.85:
+            safe_fallbacks.append((p_ht_o05 + 12, "İlk Yarı 0.5 Gol Üst", p_ht_o05))
+            if (lam_tot >= 2.95 or nv_o25 >= 56.0) and not ou_trap:
+                safe_fallbacks.append((p_o25 + 10 + ou_trap_pen, "Maç 2.5 Gol Üst", p_o25))
+            if min_lam >= 1.20 and p_btts_yes >= 61:
                 safe_fallbacks.append((p_btts_yes + 10 + safe_int(x_bon.get("BTTS_YES"), 0), "Karşılıklı Gol Var", p_btts_yes))
             if ou_val >= 3.25 or lam_tot >= 3.15:
                 safe_fallbacks.append((p_o35 + 11 + ou_trap_pen, "Maç 3.5 Gol Üst", max(52, p_o35)))
 
-        # Gerçekten iki takımda da net gol beklentisi yoksa zorlama KG Var sadece düşük puanlı (PAS) son çare olur
-        if min_lam >= 1.15 and not is_locked_match:
-            safe_fallbacks.append((p_btts_yes + 6, "Karşılıklı Gol Var", min(64, p_btts_yes)))
+        if min_lam >= 1.18 and not is_locked_match:
+            safe_fallbacks.append((p_btts_yes + 5, "Karşılıklı Gol Var", min(63, p_btts_yes)))
 
         safe_fallbacks.sort(key=lambda x: x[0], reverse=True)
         for s_u, s_pk, s_pr in safe_fallbacks:
@@ -2688,10 +2685,10 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
                 break
 
         if not filtered_cands:
-            if not mkt_expects_goals and lam_tot <= 2.65:
+            if not mkt_expects_goals and lam_tot <= 2.75:
                 filtered_cands.append((66, "İlk Yarı 1.5 Gol Alt" if not mkt_blocks_htu15 else "Maç 3.5 Gol Alt", 62))
             else:
-                filtered_cands.append((65, "Maç 2.5 Gol Üst", 60))
+                filtered_cands.append((65, "İlk Yarı 0.5 Gol Üst", 62))
     candidates = filtered_cands
     candidates.sort(key=lambda x: x[0], reverse=True)
     best_u, best_pick, true_prob = candidates[0]
@@ -2731,6 +2728,58 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
     m4["top2_pick"] = sec_pick
     m4["top2_conf"] = _calibrate_decision_score_by_market_and_band(sec_prob, mkt_type=_classify_pick_market_type(sec_pick), max_allowed_conf=dq_max)
     return best_pick, true_prob
+
+def _compute_dual_shadow_picks(m4, fr, cor_line, card_line, props_open, fav_team):
+    """Hakem Sayacı İçin: 1) Saf Saha Simülasyonu (Oransız) vs 2) Saf Büro Röntgeni Kararı"""
+    spec = m4.get("spectrum") or {}
+    xray = m4.get("odds_xray") or {}
+    af = m4.get("af_odds") or {}
+    oa = m4.get("odds_api") or {}
+
+    # A) SAF SAHA SİMÜLASYONU (Sadece EWMA Şut/Korner/Kart + Poisson/NegBinom - Oran Etkisiz!)
+    saha_cands = [
+        (safe_int(spec.get("HT_U15"), 50), "İlk Yarı 1.5 Gol Alt"),
+        (safe_int(spec.get("MS_U35"), 50) - 4, "Maç 3.5 Gol Alt"),
+        (safe_int(spec.get("MS_O25"), 50) + 2, "Maç 2.5 Gol Üst"),
+        (safe_int(spec.get("BTTS_YES"), 50) + 2, "Karşılıklı Gol Var"),
+        (safe_int(spec.get("HT_O05"), 50) - 2, "İlk Yarı 0.5 Gol Üst"),
+    ]
+    if props_open:
+        cor_p = safe_int(spec.get("COR_O95" if "9.5" in cor_line else "COR_O85"), 50)
+        crd_p = safe_int(spec.get("CARD_O45" if "4.5" in card_line else "CARD_O35"), 50)
+        if safe_float(fr.get("real_cor_sum"), 9.0) >= 11.2:
+            saha_cands.append((cor_p + 4, f"🚩 {cor_line}"))
+        if crd_p >= 62:
+            saha_cands.append((crd_p + 3, f"🟨 {card_line}"))
+    saha_cands.sort(key=lambda x: x[0], reverse=True)
+    sim_only_pick = saha_cands[0][1]
+
+    # B) SAF BÜRO & RÖNTGEN KARARI (Alt Pazar Tezatlığı ve Keskin Büro No-Vig Liderliği)
+    buro_cands = []
+    if props_open and xray.get("counter_card_signal"):
+        buro_cands.append((88, f"🟨 {card_line}"))
+    if xray.get("quarter_draw_lock") or xray.get("second_half_loaded"):
+        buro_cands.append((86, "İlk Yarı 1.5 Gol Alt"))
+    if xray.get("three_goal_corridor") or xray.get("fav_team_goal_conflict"):
+        buro_cands.append((84, "Karşılıklı Gol Var"))
+
+    # Büro doğrudan düşük oranlı (yüksek olasılıklı ama >= @1.30 İddaa) ana pazarları kontrol et
+    check_list = [
+        ("İlk Yarı 1.5 Gol Alt", safe_float(af.get("ht_u15_odd"), 0.0)),
+        ("Maç 3.5 Gol Alt", safe_float(af.get("u35_odd") or oa.get("u35_dec"), 0.0)),
+        ("Maç 2.5 Gol Üst", safe_float(af.get("o25_odd") or oa.get("o25_dec"), 0.0)),
+        ("Karşılıklı Gol Var", safe_float(af.get("btts_odd"), 0.0)),
+        (f"🟨 {card_line}", safe_float(af.get("card45_odd" if "4.5" in card_line else "card35_odd"), 0.0)),
+        (f"🚩 {cor_line}", safe_float(af.get("cor95_odd" if "9.5" in cor_line else "cor85_odd"), 0.0)),
+    ]
+    for pk_nm, eu_o in check_list:
+        if 1.38 <= eu_o <= 1.85:
+            buro_cands.append((int(round((1.0 / eu_o) * 100.0)), pk_nm))
+
+    buro_cands.sort(key=lambda x: x[0], reverse=True)
+    book_only_pick = buro_cands[0][1] if buro_cands else sim_only_pick
+
+    return sim_only_pick, book_only_pick
 
 def evaluate_pre_match(h_name, a_name, h_abbr, a_abbr, h_mom, a_mom, disp_odd, fav_abbr, fav_val, ou_val, kademe, r_data, lig_adi=""):
     h_tac = str(((r_data or {}).get("h") or {}).get("tac") or "4-2-3-1")
@@ -2811,6 +2860,12 @@ def evaluate_pre_match(h_name, a_name, h_abbr, a_abbr, h_mom, a_mom, disp_odd, f
         or (mkt_type in ("HT_U", "U25") and (odds_xray.get("quarter_draw_lock") or odds_xray.get("second_half_loaded")))
     )
     m4["has_xray_shelter"] = has_xray_shelter
+
+    slug_chk = str((r_data or {}).get("slug") or "")
+    sim_pk, book_pk = _compute_dual_shadow_picks(m4, fr, cor_line, card_line, is_iddaa_prop_league_open(slug_chk, lig_adi), fav_team)
+    m4["sim_only_pick"] = sim_pk
+    m4["book_only_pick"] = book_pk
+    m4["dual_consensus"] = _same_market_family(sim_pk, book_pk)
 
     dq_max = safe_int((m4.get("dq") or {}).get("max_conf"), 90)
     # Ceza SADECE çatışmalı pazarın kendisi seçildiyse uygulanır; sığınak pazar (Kart, Korner, KG) seçildiyse ceza YOK!
@@ -3470,17 +3525,32 @@ else:
 
         if state == "pre":
             had_conf_xi_before = bool(rec.get("CONFIRMED_XI"))
-            rec["PRE_LINEUP"] = {
-                "pick": pick, "conf": conf, "prop": prop_str, "dq_grade": curr_dq_grade,
+            prev_pre = rec.get("PRE_LINEUP") or {}
+
+            # M5.4.2 KALKANI: Öğlen tam büro verisiyle kilitlenen güçlü sığınak (%68+ KartÜ / İY 1.5A / 3.5A),
+            # maç saati yaklaşıp yan oranlar API'den silindiğinde %63 altı zayıf bir 2.5Ü / KG Var ile EZİLEMEZ!
+            if is_off and prev_pre.get("pick") and safe_int(prev_pre.get("conf"), 0) >= 68:
+                prev_pk = str(prev_pre.get("pick"))
+                prev_mkt = _classify_pick_market_type(prev_pk)
+                fav_rot = safe_int(((r_data.get("h") if m4.get("fav_is_home") else r_data.get("a")) or {}).get("rot_cnt"), 0)
+                if prev_mkt in ("CARD_O", "HT_U", "U35") and conf <= (safe_int(prev_pre.get("conf"), 68) - 4) and fav_rot < 4:
+                    pick = prev_pk
+                    conf = safe_int(prev_pre.get("conf"), conf)
+                    prop_str = prev_pre.get("prop", prop_str)
+                    evo_str = f"🛡️ Büro Sığınağı Korundu ({pick})"
+
+            stage_payload = {
+                "pick": pick, "conf": conf, "prop": prop_str, "dq_grade": "A" if (is_off and curr_dq_grade in ("A", "B")) else curr_dq_grade,
                 "locked_tr_odd": curr_tr_odd, "locked_eu_odd": curr_eu_odd,
+                "sim_only_pick": m4.get("sim_only_pick", pick),
+                "book_only_pick": m4.get("book_only_pick", pick),
                 "locked_at": now_tr.strftime("%Y-%m-%d %H:%M")
             }
+            if not is_off or not prev_pre:
+                rec["PRE_LINEUP"] = stage_payload
             if is_off:
-                rec["CONFIRMED_XI"] = {
-                    "pick": pick, "conf": conf, "prop": prop_str, "dq_grade": "A" if curr_dq_grade in ("A", "B") else curr_dq_grade,
-                    "locked_tr_odd": curr_tr_odd, "locked_eu_odd": curr_eu_odd,
-                    "locked_at": now_tr.strftime("%Y-%m-%d %H:%M")
-                }
+                rec["CONFIRMED_XI"] = stage_payload
+
             active_stage = rec.get("CONFIRMED_XI") if is_off else rec.get("PRE_LINEUP")
             pick = active_stage.get("pick", pick)
             conf = safe_int(active_stage.get("conf"), conf)
@@ -3490,6 +3560,8 @@ else:
                 "pick": pick, "conf": conf, "prop": prop_str, "dq_grade": locked_dq,
                 "locked_tr_odd": active_stage.get("locked_tr_odd", curr_tr_odd),
                 "locked_eu_odd": active_stage.get("locked_eu_odd", curr_eu_odd),
+                "sim_only_pick": active_stage.get("sim_only_pick", m4.get("sim_only_pick", pick)),
+                "book_only_pick": active_stage.get("book_only_pick", m4.get("book_only_pick", pick)),
                 "stage": "CONFIRMED_XI" if is_off else "PRE_LINEUP"
             })
             locked_picks[lock_id] = rec
@@ -3552,6 +3624,8 @@ else:
             "prop": prop_str, "roster_data": r_data, "m4_summary": m4_str, "m4": m4,
             "locked_tr_odd": safe_float(rec.get("locked_tr_odd"), curr_tr_odd),
             "locked_eu_odd": safe_float(rec.get("locked_eu_odd"), curr_eu_odd),
+            "sim_only_pick": rec.get("sim_only_pick", m4.get("sim_only_pick", pick)),
+            "book_only_pick": rec.get("book_only_pick", m4.get("book_only_pick", pick)),
             "h_score": h_score, "a_score": a_score, "ht_h_score": ht_h_score, "ht_a_score": ht_a_score,
             "h_sh": h_sh, "a_sh": a_sh, "h_sot": h_sot, "a_sot": a_sot,
             "h_cor": h_cor, "a_cor": a_cor, "h_poss": h_poss, "cards": tot_cards, "clk": clk,
@@ -4101,6 +4175,26 @@ def run_m50_spectrum_audit(fin_list):
     wins, ak_w, ak_t = 0, 0, 0
     net_units, ak_units = 0.0, 0.0
     flt_w, flt_t, flt_units = 0, 0, 0.0
+    sim_w, sim_t = 0, 0
+    book_w, book_t = 0, 0
+    cons_w, cons_t = 0, 0
+
+    def _eval_any_pick_on_ft(pk_test, m_obj):
+        if not pk_test:
+            return None
+        hs_, as__ = safe_int(m_obj.get("h_score"), 0), safe_int(m_obj.get("a_score"), 0)
+        t_cor_ = safe_int(m_obj.get("h_cor"), 0) + safe_int(m_obj.get("a_cor"), 0)
+        t_crd_ = safe_int(m_obj.get("cards"), 0)
+        if "Korner" in pk_test and t_cor_ == 0: return None
+        if "Kart" in pk_test and t_crd_ == 0 and (safe_int(m_obj.get("h_sh"), 0) + safe_int(m_obj.get("a_sh"), 0)) == 0: return None
+        if "9.5 Korner Üst" in pk_test: return t_cor_ >= 10
+        if "8.5 Korner Üst" in pk_test: return t_cor_ >= 9
+        if "9.5 Korner Alt" in pk_test: return t_cor_ <= 9
+        if "8.5 Korner Alt" in pk_test: return t_cor_ <= 8
+        if "4.5 Kart Üst" in pk_test: return t_crd_ >= 5
+        if "3.5 Kart Üst" in pk_test: return t_crd_ >= 4
+        if "4.5 Kart Alt" in pk_test: return t_crd_ <= 4
+        return evaluate_ft_result(pk_test, m_obj.get("h_name", ""), m_obj.get("a_name", ""), hs_, as__, m_obj.get("ht_h_score"), m_obj.get("ht_a_score"))
     loss_lines = []
 
     for m in fin_list:
@@ -4139,6 +4233,21 @@ def run_m50_spectrum_audit(fin_list):
                 flt_units += (m_odd - 1.0)
             else:
                 flt_units -= 1.0
+                m4_ref = m.get("m4") or {}
+        s_pk = m.get("sim_only_pick") or m4_ref.get("sim_only_pick")
+        b_pk = m.get("book_only_pick") or m4_ref.get("book_only_pick")
+        if s_pk and b_pk:
+            s_res = _eval_any_pick_on_ft(s_pk, m)
+            b_res = _eval_any_pick_on_ft(b_pk, m)
+            if s_res is not None:
+                sim_t += 1
+                if s_res: sim_w += 1
+            if b_res is not None:
+                book_t += 1
+                if b_res: book_w += 1
+            if _same_market_family(s_pk, b_pk) and b_res is not None:
+                cons_t += 1
+                if b_res: cons_w += 1
 
         spectrum_potentials["MS 3.5 Alt"][1] += 1
         if tg <= 3: spectrum_potentials["MS 3.5 Alt"][0] += 1
@@ -4170,6 +4279,9 @@ def run_m50_spectrum_audit(fin_list):
         "flt_w": flt_w, "flt_t": flt_t, "flt_r": int(round(flt_w * 100.0 / max(1, flt_t))) if flt_t > 0 else 0,
         "flt_u": round(flt_units, 2), "flt_roi": flt_roi_pct,
         "mkt_stats": mkt_stats, "spec_pot": spectrum_potentials, "losses": loss_lines
+        "sim_str": f"{sim_w}/{sim_t} (%{int(round(sim_w*100.0/max(1,sim_t)))})" if sim_t > 0 else "Veri Toplanıyor (Yeni Maçlarla Başlar)",
+        "book_str": f"{book_w}/{book_t} (%{int(round(book_w*100.0/max(1,book_t)))})" if book_t > 0 else "Veri Toplanıyor",
+        "cons_str": f"{cons_w}/{cons_t} (%{int(round(cons_w*100.0/max(1,cons_t)))})" if cons_t > 0 else "Veri Toplanıyor",
     }
 
 def render_x_and_telegram_command_center():
@@ -4250,6 +4362,7 @@ if st.session_state.get("patron_unlocked"):
                 f"💎 ANA KASA PERFORMANSI: {aud['ak_w']}/{aud['ak_t']} (%{aud['ak_r']}) • Ana Kasa Net: {aud['ak_u']:+.2f} Birim (ROI: {aud['ak_roi']:+.1f}%)",
                 "🎯 SEÇİLEN PAZAR İSABETİ: " + " | ".join(f"{k}:{v[0]}/{v[1]}(%{int(round(v[0]*100.0/v[1]))})" for k, v in aud["mkt_stats"].items() if v[1] > 0),
                 "📊 ARŞİV TAM SPEKTRUM DOĞAL ORANLARI: " + " | ".join(f"{k}:{v[0]}/{v[1]}(%{int(round(v[0]*100.0/v[1]))})" for k, v in aud["spec_pot"].items() if v[1] > 0)
+                f"⚖️ HAKEM KARNESİ (Yeni Maçlar): 🐋 Saf Büro Röntgeni: {aud['book_str']} | 📊 Saf Saha Simülasyonu: {aud['sim_str']} | 🤝 Ortak Mutabakat: {aud['cons_str']}",
             ]
             if aud["losses"]:
                 aud_lines.append(f"--- KAYIP ANALİZ LİSTESİ ({len(aud['losses'])} MAÇ) ---")
