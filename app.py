@@ -584,14 +584,19 @@ def _match_in_odds_api(h_name, a_name, oa_map):
 
 def _fetch_af_daily_fixtures_map():
     now_ts = time.time()
-    af_cache = MEM.setdefault("af_daily_cache", {"ts": 0.0, "fixtures": {}, "odds": {}})
-    if now_ts - safe_float(af_cache.get("ts"), 0.0) < 1800.0 and af_cache.get("fixtures"):
+    now_tr_dt = datetime.now(TR_TZ)
+    today_iso = now_tr_dt.strftime("%Y-%m-%d")
+    af_cache = MEM.setdefault("af_daily_cache", {"ts": 0.0, "fixtures": {}, "odds": {}, "last_day": ""})
+    if now_ts - safe_float(af_cache.get("ts"), 0.0) < 1800.0 and af_cache.get("fixtures") and af_cache.get("last_day") == today_iso:
         return af_cache["fixtures"]
     if not API_FOOTBALL_KEY:
         return af_cache.get("fixtures") or {}
 
-    now_tr_dt = datetime.now(TR_TZ)
-    dates_to_pull = [now_tr_dt.strftime("%Y-%m-%d"), (now_tr_dt + timedelta(days=1)).strftime("%Y-%m-%d")]
+    dates_to_pull = [
+        (now_tr_dt - timedelta(days=1)).strftime("%Y-%m-%d"),
+        today_iso,
+        (now_tr_dt + timedelta(days=1)).strftime("%Y-%m-%d")
+    ]
     headers = {"x-apisports-key": API_FOOTBALL_KEY}
     fx_map = dict(af_cache.get("fixtures") or {})
     for d_iso in dates_to_pull:
@@ -602,19 +607,23 @@ def _fetch_af_daily_fixtures_map():
                     fx = item.get("fixture") or {}
                     tms = item.get("teams") or {}
                     sc = item.get("score") or {}
+                    ht_sc = sc.get("halftime") or {}
                     fid = fx.get("id")
                     hk = _norm_team_key((tms.get("home") or {}).get("name"))
                     ak = _norm_team_key((tms.get("away") or {}).get("name"))
                     if fid and hk and ak:
-                        fx_map[f"{hk}_{ak}"] = {
+                        rec_fx = {
                             "fid": fid,
-                            "referee": str(fx.get("referee") or "").split(",")[0].strip(),
-                            "ht_home": safe_int((sc.get("halftime") or {}).get("home"), 0),
-                            "ht_away": safe_int((sc.get("halftime") or {}).get("away"), 0)
+                            "referee": str(fx.get("referee") or "").split(",")[0].strip()
                         }
+                        if ht_sc.get("home") is not None and ht_sc.get("away") is not None:
+                            rec_fx["ht_home"] = safe_int(ht_sc.get("home"), 0)
+                            rec_fx["ht_away"] = safe_int(ht_sc.get("away"), 0)
+                        fx_map[f"{hk}_{ak}"] = rec_fx
         except Exception:
             pass
     af_cache["ts"] = now_ts
+    af_cache["last_day"] = today_iso
     af_cache["fixtures"] = fx_map
     return fx_map
 
