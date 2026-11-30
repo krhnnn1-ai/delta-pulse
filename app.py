@@ -4361,7 +4361,7 @@ if st.session_state.get("patron_unlocked"):
                 f"🔬 M5.3 GERÇEK KARNE ({aud['tot']} Maç): {aud['w']}/{aud['tot']} (%{aud['r']}) • Sabit Kasa Net: {aud['net_u']:+.2f} Birim (ROI: {aud['roi']:+.1f}%)",
                 f"💎 ANA KASA PERFORMANSI: {aud['ak_w']}/{aud['ak_t']} (%{aud['ak_r']}) • Ana Kasa Net: {aud['ak_u']:+.2f} Birim (ROI: {aud['ak_roi']:+.1f}%)",
                 "🎯 SEÇİLEN PAZAR İSABETİ: " + " | ".join(f"{k}:{v[0]}/{v[1]}(%{int(round(v[0]*100.0/v[1]))})" for k, v in aud["mkt_stats"].items() if v[1] > 0),
-                "📊 ARŞİV TAM SPEKTRUM DOĞAL ORANLARI: " + " | ".join(f"{k}:{v[0]}/{v[1]}(%{int(round(v[0]*100.0/v[1]))})" for k, v in aud["spec_pot"].items() if v[1] > 0)
+                "📊 ARŞİV TAM SPEKTRUM DOĞAL ORANLARI: " + " | ".join(f"{k}:{v[0]}/{v[1]}(%{int(round(v[0]*100.0/v[1]))})" for k, v in aud["spec_pot"].items() if v[1] > 0),
                 f"⚖️ HAKEM KARNESİ (Yeni Maçlar): 🐋 Saf Büro Röntgeni: {aud['book_str']} | 📊 Saf Saha Simülasyonu: {aud['sim_str']} | 🤝 Ortak Mutabakat: {aud['cons_str']}",
             ]
             if aud["losses"]:
