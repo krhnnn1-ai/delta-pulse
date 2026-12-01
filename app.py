@@ -820,6 +820,8 @@ def _fetch_af_real_odds(fid):
                                 elif "Under 3.5" in val_s: _add_agg("card_u35_odd", odd_v)
                                 elif "Over 4.5" in val_s: _add_agg("card45_odd", odd_v)
                                 elif "Under 4.5" in val_s: _add_agg("card_u45_odd", odd_v)
+                                elif "Over 5.5" in val_s: _add_agg("card55_odd", odd_v)
+                                elif "Under 5.5" in val_s: _add_agg("card_u55_odd", odd_v)
 
                         elif "cards 1x2" in bname or "most cards" in bname or "cards asian handicap" in bname:
                             for v in vals:
@@ -1345,6 +1347,7 @@ def _lookup_direct_market_odd(pick_str, af_odds, oa_d, fav_is_h):
     elif "4.5 Kart Üst" in pk: raw_o = safe_float(af.get("card45_odd"), 0.0)
     elif "3.5 Kart Alt" in pk: raw_o = safe_float(af.get("card_u35_odd"), 0.0)
     elif "4.5 Kart Alt" in pk: raw_o = safe_float(af.get("card_u45_odd"), 0.0)
+    elif "5.5 Kart Üst" in pk: raw_o = safe_float(af.get("card55_odd"), 0.0)
     elif "İlk Yarı 0.5 Gol Üst" in pk: raw_o = safe_float(af.get("ht_o05_odd"), 0.0)
     elif "İlk Yarı 0.5 Gol Alt" in pk: raw_o = safe_float(af.get("ht_u05_odd"), 0.0)
     elif "İlk Yarı 1.5 Gol Üst" in pk: raw_o = safe_float(af.get("ht_o15_odd"), 0.0)
@@ -1419,6 +1422,8 @@ def _compute_bookmaker_anchored_prob(pick_str, struct_prob_pct, af_odds, oa_d, f
         p_mkt_nv = _pair_nv(safe_float(af.get("card45_odd")), safe_float(af.get("card_u45_odd")))
     elif "4.5 Kart Alt" in pk:
         p_mkt_nv = _pair_nv(safe_float(af.get("card_u45_odd")), safe_float(af.get("card45_odd")))
+    elif "5.5 Kart Üst" in pk:
+        p_mkt_nv = _pair_nv(safe_float(af.get("card55_odd")), safe_float(af.get("card_u55_odd")))
     elif "Kazanır & 1.5 Gol Üst" in pk:
         p_fav_nv = safe_float(oa.get("nv_h" if fav_is_h else "nv_a"), 0.0)
         p_o15_nv = _pair_nv(safe_float(af.get("o15_odd") or oa.get("o15_dec")), safe_float(af.get("u15_odd")))
@@ -2810,10 +2815,18 @@ def evaluate_pre_match(h_name, a_name, h_abbr, a_abbr, h_mom, a_mom, disp_odd, f
     cor_line = "9.5 Korner Üst" if any(k in str(lig_adi).upper() for k in ("PREMIER", "İSKOÇYA", "EFL")) else "8.5 Korner Üst"
     card_line = "4.5 Kart Üst" if any(k in str(lig_adi).upper() for k in ("SERIE B", "LA LIGA 2", "BREZİLYA", "ARJANTİN", "SÜPER LİG")) else "3.5 Kart Üst"
 
-    spec = compute_full_spectrum_28_markets(m4, fr)
-    oa_info = (r_data or {}).get("odds_api") or {}
     af_info = (r_data or {}).get("af_odds") or {}
-    trap_info = _detect_cross_book_traps(oa_info, af_info, is_home_fav)
+    c35_eu = safe_float(af_info.get("card35_odd"), 0.0)
+    c45_eu = safe_float(af_info.get("card45_odd"), 0.0)
+    is_hot_card_lig = any(k in str(lig_adi).upper() for k in ("SERIE B", "LA LIGA 2", "BREZİLYA", "ARJANTİN", "SÜPER LİG"))
+
+    # Dinamik İddaa Kart Baremi: Avrupa'da 3.5 veya 4.5 ezilmişse (<=1.36) İddaa üst baremden açar!
+    if (0.0 < c45_eu <= 1.36) or (fr["card_lambda"] >= 5.25):
+        card_line = "5.5 Kart Üst"
+    elif is_hot_card_lig or (0.0 < c35_eu <= 1.38) or (fr["card_lambda"] >= 4.35):
+        card_line = "4.5 Kart Üst"
+    else:
+        card_line = "3.5 Kart Üst"
 
     m4.update({
         "fav_is_home": is_home_fav, "is_home_fav": is_home_fav, "fav_team": fav_team, "dc_tag": dc_tag,
