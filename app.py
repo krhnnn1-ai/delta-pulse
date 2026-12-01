@@ -1190,7 +1190,7 @@ def fetch_and_analyze_roster(args):
         roster_cache[ev_id] = res
     return match_title, res
 # ==================== MODÜL 3A/6: VERİ KALİTESİ, İDDAA MARJ MOTORU VE ÇAPRAZ DEĞER ====================
-MODEL_VERSION = "M5.4.2_DUAL_REFEREE"
+MODEL_VERSION = "M5.4.3_DYNAMIC_LINE"
 
 
 LEAGUE_GOAL_AVG = {
@@ -1882,6 +1882,7 @@ def compute_full_spectrum_28_markets(m4, fr):
     k_o25 = neg_binom_prob_over(2.5, card_mu, 10.0)
     k_o35 = neg_binom_prob_over(3.5, card_mu, 10.0)
     k_o45 = neg_binom_prob_over(4.5, card_mu, 10.0)
+    k_o55 = neg_binom_prob_over(5.5, card_mu, 10.0)
 
     def _pct(v):
         return int(round(min(98.0, max(2.0, v * 100.0))))
@@ -1901,7 +1902,8 @@ def compute_full_spectrum_28_markets(m4, fr):
         "COR_O105": _pct(c_o105), "COR_U105": _pct(1.0 - c_o105),
         "CARD_O25": _pct(k_o25), "CARD_U25": _pct(1.0 - k_o25),
         "CARD_O35": _pct(k_o35), "CARD_U35": _pct(1.0 - k_o35),
-        "CARD_O45": _pct(k_o45), "CARD_U45": _pct(1.0 - k_o45)
+        "CARD_O45": _pct(k_o45), "CARD_U45": _pct(1.0 - k_o45),
+        "CARD_O55": _pct(k_o55), "CARD_U55": _pct(1.0 - k_o55)
     }
 
 def compute_odds_matrix_simulation(h_name, a_name, is_home_fav, fav_val, ou_val, oa_d, af_d, m4, fr):
@@ -2372,6 +2374,7 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
     p_cor_u95 = safe_int(spec.get("COR_U95"), 55)
     p_card_o35 = safe_int(spec.get("CARD_O35"), 58)
     p_card_o45 = safe_int(spec.get("CARD_O45"), 45)
+    p_card_o55 = safe_int(spec.get("CARD_O55"), 32)
     p_card_u45 = safe_int(spec.get("CARD_U45"), 55)
 
     p_shield = safe_int(m4.get("p_shield"), 58)
@@ -2452,6 +2455,7 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
         or is_blowout
         or is_goal_cannibal
         or xray.get("cor_matrix_trap", False)
+        or (xray.get("fake_fav_trap", False) and xray.get("fav_team_goal_conflict", False))
         or ou_val >= 3.5
         or min_lam < 1.02
         or lam_gap >= 0.85
@@ -2527,7 +2531,7 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
         candidates.append((u_team, f"{fav_team} Takım Golü 1.5 Üst", max(70, p_team)))
 
     # 5) KART ÜST & KART ALT (M5.3 Kontratak Kart Şifresi Entegre!)
-    card_prob_main = p_card_o45 if "4.5" in card_line else p_card_o35
+    card_prob_main = p_card_o55 if "5.5" in card_line else (p_card_o45 if "4.5" in card_line else p_card_o35)
     if props_open:
         if (card_prob_main >= 65 and not is_blowout and real_cor < 10.6) or (xray.get("counter_card_signal") and card_prob_main >= 58):
             eff_crd_p = max(65, card_prob_main + (4 if xray.get("counter_card_signal") else 0))
@@ -2590,6 +2594,8 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
         u_adj = u_sc + int(round((anchored_pr - pr_val) * 0.85))
         if c_odd >= min_tr_odd and ev_c >= 0.04 and anchored_pr >= 66:
             u_adj += 5
+        if m4.get("dual_consensus") and _same_market_family(pk_lbl, m4.get("book_only_pick", "")):
+            u_adj += 8
         seen_pks.add(pk_lbl)
         filtered_cands.append((u_adj, pk_lbl, anchored_pr))
         return True
@@ -2813,8 +2819,8 @@ def evaluate_pre_match(h_name, a_name, h_abbr, a_abbr, h_mom, a_mom, disp_odd, f
 
     fr = compute_friction_physics(h_name, a_name, h_tac, a_tac, h_mom, a_mom, fav_val, ou_val, kademe, r_data, lig_adi, is_home_fav)
     cor_line = "9.5 Korner Üst" if any(k in str(lig_adi).upper() for k in ("PREMIER", "İSKOÇYA", "EFL")) else "8.5 Korner Üst"
-    card_line = "4.5 Kart Üst" if any(k in str(lig_adi).upper() for k in ("SERIE B", "LA LIGA 2", "BREZİLYA", "ARJANTİN", "SÜPER LİG")) else "3.5 Kart Üst"
 
+    oa_info = (r_data or {}).get("odds_api") or {}
     af_info = (r_data or {}).get("af_odds") or {}
     c35_eu = safe_float(af_info.get("card35_odd"), 0.0)
     c45_eu = safe_float(af_info.get("card45_odd"), 0.0)
@@ -2828,16 +2834,26 @@ def evaluate_pre_match(h_name, a_name, h_abbr, a_abbr, h_mom, a_mom, disp_odd, f
     else:
         card_line = "3.5 Kart Üst"
 
+    spec = compute_full_spectrum_28_markets(m4, fr)
+    trap_info = _detect_cross_book_traps(oa_info, af_info, is_home_fav)
+    eff_card_p = spec["CARD_O55"] if "5.5" in card_line else (spec["CARD_O45"] if "4.5" in card_line else spec["CARD_O35"])
+
     m4.update({
         "fav_is_home": is_home_fav, "is_home_fav": is_home_fav, "fav_team": fav_team, "dc_tag": dc_tag,
-        "friction": fr, "spectrum": spec, "cor_score": fr["cor_score"], "card_score": fr["card_score"],
-        "cor_p": fr["cor_score"], "card_p": fr["card_score"], "cor_line": cor_line, "card_line": card_line,
+        "friction": fr, "spectrum": spec, "cor_score": fr["cor_score"], "card_score": eff_card_p,
+        "cor_p": fr["cor_score"], "card_p": eff_card_p, "cor_line": cor_line, "card_line": card_line,
         "is_blowout": fr["is_blowout"], "blowout_prob": fr["blowout_prob"],
         "af_odds": af_info, "odds_api": oa_info, "trap_info": trap_info
     })
 
     odds_xray = compute_odds_matrix_simulation(h_name, a_name, is_home_fav, fav_val, ou_val, oa_info, af_info, m4, fr)
     m4["odds_xray"] = odds_xray
+
+    slug_chk = str((r_data or {}).get("slug") or "")
+    sim_pk, book_pk = _compute_dual_shadow_picks(m4, fr, cor_line, card_line, is_iddaa_prop_league_open(slug_chk, lig_adi), fav_team)
+    m4["sim_only_pick"] = sim_pk
+    m4["book_only_pick"] = book_pk
+    m4["dual_consensus"] = _same_market_family(sim_pk, book_pk)
 
     if fr["rot_pen"] < 0:
         m4["d_weak"] = min(95, safe_int(m4.get("d_weak"), 18) + abs(fr["rot_pen"]) * 3)
@@ -3685,6 +3701,7 @@ else:
             elif "9.5 Korner Alt" in pick: won = (tot_cor_ft <= 9)
             elif "8.5 Korner Alt" in pick: won = (tot_cor_ft <= 8)
             elif "7.5 Korner Alt" in pick: won = (tot_cor_ft <= 7)
+            elif "5.5 Kart Üst" in pick: won = (tot_cards >= 6)
             elif "4.5 Kart Üst" in pick: won = (tot_cards >= 5)
             elif "3.5 Kart Üst" in pick: won = (tot_cards >= 4)
             elif "2.5 Kart Üst" in pick: won = (tot_cards >= 3)
@@ -4215,6 +4232,7 @@ def run_m50_spectrum_audit(fin_list):
         if "8.5 Korner Üst" in pk_test: return t_cor_ >= 9
         if "9.5 Korner Alt" in pk_test: return t_cor_ <= 9
         if "8.5 Korner Alt" in pk_test: return t_cor_ <= 8
+        if "5.5 Kart Üst" in pk_test: return t_crd_ >= 6
         if "4.5 Kart Üst" in pk_test: return t_crd_ >= 5
         if "3.5 Kart Üst" in pk_test: return t_crd_ >= 4
         if "4.5 Kart Alt" in pk_test: return t_crd_ <= 4
