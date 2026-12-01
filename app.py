@@ -373,7 +373,6 @@ _ODDS_API_SPORTS = [
 ]
 
 def _fetch_single_odds_sport(sp_key):
-    # M5.3: 4 Kıta (EU, UK, US, AU) için h2h + spreads (Asya Handikap) + totals çapraz sorgu
     url = f"https://api.the-odds-api.com/v4/sports/{sp_key}/odds/?regions=eu,uk,us,au&markets=h2h,spreads,totals&oddsFormat=decimal&apiKey={ODDS_API_KEY}"
     try:
         r = HTTP_SESSION.get(url, timeout=3.8)
@@ -391,7 +390,7 @@ def _fetch_odds_api_global_map():
     now_ts = time.time()
     oa_cache = MEM.setdefault("odds_api_cache", {"ts": 0.0, "data": {}, "remaining_quota": "Aktif"})
     sample_v = next(iter((oa_cache.get("data") or {}).values()), {})
-    if now_ts - safe_float(oa_cache.get("ts"), 0.0) < 1200.0 and oa_cache.get("data") and "ah_line_h" in sample_v:
+    if now_ts - safe_float(oa_cache.get("ts"), 0.0) < 1200.0 and oa_cache.get("data") and "commence_ts" in sample_v:
         return oa_cache["data"]
     if not ODDS_API_KEY:
         return oa_cache.get("data") or {}
@@ -417,15 +416,22 @@ def _fetch_odds_api_global_map():
             if not bms:
                 continue
 
+            comm_ts = 0.0
+            try:
+                c_str = str(item.get("commence_time") or "").replace("Z", "+00:00")
+                if c_str:
+                    comm_ts = datetime.fromisoformat(c_str).timestamp()
+            except Exception:
+                comm_ts = 0.0
+
             pin_bm = next((b for b in bms if "pinnacle" in str(b.get("key", "")).lower()), bms[0])
             h_odd, d_odd, a_odd = 0.0, 0.0, 0.0
             reg_probs_h = {"eu": [], "uk": [], "us": [], "au": [], "all": []}
             reg_o25 = {"eu": [], "uk": [], "us": [], "au": []}
-            o25_list, u25_list = [], []
-            o15_list, o35_list, u35_list = [], [], []
+            weighted_o25_nv, weighted_o25_w = 0.0, 0.0
+            o25_list, u25_list, o15_list, o35_list, u35_list = [], [], [], [], []
             us_u35_list, eu_u35_list = [], []
             ah_pin_line, ah_pin_h, ah_pin_a = None, 0.0, 0.0
-            ah_all_lines = []
             bm_snapshots = {}
 
             for b in bms:
@@ -433,6 +439,7 @@ def _fetch_odds_api_global_map():
                 bh, bd, ba = 0.0, 0.0, 0.0
                 bo25, bu25 = 0.0, 0.0
                 b_ah_pt, b_ah_h, b_ah_a = None, 0.0, 0.0
+                bm_w = 2.5 if "pinnacle" in bkey else (1.6 if bkey in eu_keys else 1.0)
 
                 for mkt in (b.get("markets") or []):
                     mkey = mkt.get("key")
@@ -442,9 +449,9 @@ def _fetch_odds_api_global_map():
                             prc = safe_float(outc.get("price"), 0.0)
                             if "draw" in str(outc.get("name", "")).lower():
                                 bd = prc
-                            elif onm == h_tm or h_tm in onm or onm in h_tm:
+                            elif onm == h_tm:
                                 bh = prc
-                            else:
+                            elif onm == a_tm:
                                 ba = prc
                     elif mkey == "spreads":
                         for outc in (mkt.get("outcomes") or []):
@@ -453,9 +460,9 @@ def _fetch_odds_api_global_map():
                             pt = safe_float(outc.get("point"), 0.0)
                             if prc <= 1.02:
                                 continue
-                            if onm == h_tm or h_tm in onm or onm in h_tm:
+                            if onm == h_tm:
                                 b_ah_pt, b_ah_h = pt, prc
-                            else:
+                            elif onm == a_tm:
                                 b_ah_a = prc
                     elif mkey == "totals":
                         for outc in (mkt.get("outcomes") or []):
@@ -478,42 +485,37 @@ def _fetch_odds_api_global_map():
                                     o35_list.append(prc)
                                 elif "under" in nm_l:
                                     u35_list.append(prc)
-                                    if bkey in us_keys:
-                                        us_u35_list.append(prc)
-                                    elif bkey in eu_keys:
-                                        eu_u35_list.append(prc)
+                                    if bkey in us_keys: us_u35_list.append(prc)
+                                    elif bkey in eu_keys: eu_u35_list.append(prc)
 
                 if b_ah_pt is not None and b_ah_h > 1.02 and b_ah_a > 1.02:
-                    ah_all_lines.append((b_ah_pt, b_ah_h, b_ah_a))
                     if b == pin_bm or ah_pin_line is None:
                         ah_pin_line, ah_pin_h, ah_pin_a = b_ah_pt, b_ah_h, b_ah_a
 
                 if bo25 > 1.02 and bu25 > 1.02:
                     inv_bo = (1.0 / bo25) + (1.0 / bu25)
-                    po25_b = round(((1.0 / bo25) / inv_bo) * 100.0, 1)
-                    if bkey in eu_keys: reg_o25["eu"].append(po25_b)
-                    elif bkey in uk_keys: reg_o25["uk"].append(po25_b)
-                    elif bkey in us_keys: reg_o25["us"].append(po25_b)
-                    elif bkey in au_keys: reg_o25["au"].append(po25_b)
+                    po25_b = ((1.0 / bo25) / inv_bo) * 100.0
+                    weighted_o25_nv += po25_b * bm_w
+                    weighted_o25_w += bm_w
+                    if bkey in eu_keys: reg_o25["eu"].append(round(po25_b, 1))
+                    elif bkey in uk_keys: reg_o25["uk"].append(round(po25_b, 1))
+                    elif bkey in us_keys: reg_o25["us"].append(round(po25_b, 1))
+                    elif bkey in au_keys: reg_o25["au"].append(round(po25_b, 1))
 
                 if bh > 1.01 and bd > 1.01 and ba > 1.01:
                     inv_b = (1.0 / bh) + (1.0 / bd) + (1.0 / ba)
                     ph_b = round(((1.0 / bh) / inv_b) * 100.0, 1)
                     reg_probs_h["all"].append(ph_b)
-                    if bkey in eu_keys:
-                        reg_probs_h["eu"].append(ph_b)
-                    elif bkey in uk_keys:
-                        reg_probs_h["uk"].append(ph_b)
-                    elif bkey in us_keys:
-                        reg_probs_h["us"].append(ph_b)
-                    elif bkey in au_keys:
-                        reg_probs_h["au"].append(ph_b)
+                    if bkey in eu_keys: reg_probs_h["eu"].append(ph_b)
+                    elif bkey in uk_keys: reg_probs_h["uk"].append(ph_b)
+                    elif bkey in us_keys: reg_probs_h["us"].append(ph_b)
+                    elif bkey in au_keys: reg_probs_h["au"].append(ph_b)
                     if len(bm_snapshots) < 10:
                         bm_snapshots[bkey] = {
                             "h": bh, "d": bd, "a": ba, "o25": bo25, "u25": bu25,
                             "ah_pt": b_ah_pt if b_ah_pt is not None else 0.0, "ah_h": b_ah_h, "ah_a": b_ah_a
                         }
-                    if b == pin_bm:
+                    if b == pin_bm or h_odd == 0.0:
                         h_odd, d_odd, a_odd = bh, bd, ba
 
             if h_odd > 1.01 and d_odd > 1.01 and a_odd > 1.01:
@@ -528,19 +530,16 @@ def _fetch_odds_api_global_map():
                 uk_m = round(sum(reg_probs_h["uk"]) / len(reg_probs_h["uk"]), 1) if reg_probs_h["uk"] else round(avg_ph, 1)
                 us_m = round(sum(reg_probs_h["us"]) / len(reg_probs_h["us"]), 1) if reg_probs_h["us"] else round(avg_ph, 1)
                 au_m = round(sum(reg_probs_h["au"]) / len(reg_probs_h["au"]), 1) if reg_probs_h["au"] else round(avg_ph, 1)
-                reg_vals = [eu_m, uk_m, us_m, au_m]
-                reg_spread = round(max(reg_vals) - min(reg_vals), 1)
+                reg_spread = round(max(eu_m, uk_m, us_m, au_m) - min(eu_m, uk_m, us_m, au_m), 1)
 
-                o25_avg = round(sum(o25_list) / len(o25_list), 2) if o25_list else 0.0
-                u25_avg = round(sum(u25_list) / len(u25_list), 2) if u25_list else 0.0
-                nv_o25 = 0.0
-                if o25_avg > 1.02 and u25_avg > 1.02:
-                    inv_ou = (1.0 / o25_avg) + (1.0 / u25_avg)
-                    nv_o25 = round(((1.0 / o25_avg) / inv_ou) * 100.0, 1)
+                def _harm_odd(lst):
+                    valid = [x for x in lst if x > 1.02]
+                    return round(len(valid) / sum(1.0 / x for x in valid), 2) if valid else 0.0
 
+                o25_avg = _harm_odd(o25_list)
+                u25_avg = _harm_odd(u25_list)
+                nv_o25 = round(weighted_o25_nv / weighted_o25_w, 1) if weighted_o25_w > 0 else 0.0
                 eu_o25_m = round(sum(reg_o25["eu"]) / len(reg_o25["eu"]), 1) if reg_o25["eu"] else nv_o25
-                us_o25_m = round(sum(reg_o25["us"]) / len(reg_o25["us"]), 1) if reg_o25["us"] else nv_o25
-                uk_o25_m = round(sum(reg_o25["uk"]) / len(reg_o25["uk"]), 1) if reg_o25["uk"] else nv_o25
 
                 ah_nv_h = 0.0
                 if ah_pin_h > 1.02 and ah_pin_a > 1.02:
@@ -548,6 +547,7 @@ def _fetch_odds_api_global_map():
                     ah_nv_h = round(((1.0 / ah_pin_h) / inv_ah) * 100.0, 1)
 
                 new_map[f"{h_tm}_{a_tm}"] = {
+                    "commence_ts": comm_ts,
                     "dec_h": h_odd, "dec_d": d_odd, "dec_a": a_odd,
                     "nv_h": nv_h, "nv_d": nv_d, "nv_a": nv_a,
                     "pin_sharp_h": pin_sharp_h, "pin_sharp_a": -pin_sharp_h,
@@ -556,12 +556,9 @@ def _fetch_odds_api_global_map():
                     "ah_line_h": ah_pin_line if ah_pin_line is not None else 99.0,
                     "ah_h_dec": ah_pin_h, "ah_a_dec": ah_pin_a, "ah_nv_h": ah_nv_h,
                     "o25_dec": o25_avg, "u25_dec": u25_avg, "nv_o25": nv_o25,
-                    "eu_o25": eu_o25_m, "uk_o25": uk_o25_m, "us_o25": us_o25_m,
-                    "o15_dec": round(sum(o15_list) / len(o15_list), 2) if o15_list else 0.0,
-                    "o35_dec": round(sum(o35_list) / len(o35_list), 2) if o35_list else 0.0,
-                    "u35_dec": round(sum(u35_list) / len(u35_list), 2) if u35_list else 0.0,
-                    "us_u35_dec": round(sum(us_u35_list) / len(us_u35_list), 2) if us_u35_list else 0.0,
-                    "eu_u35_dec": round(sum(eu_u35_list) / len(eu_u35_list), 2) if eu_u35_list else 0.0,
+                    "eu_o25": eu_o25_m,
+                    "o15_dec": _harm_odd(o15_list), "o35_dec": _harm_odd(o35_list), "u35_dec": _harm_odd(u35_list),
+                    "us_u35_dec": _harm_odd(us_u35_list), "eu_u35_dec": _harm_odd(eu_u35_list),
                     "books": bm_snapshots,
                     "bm_title": str(pin_bm.get("title") or "Pinnacle/Global")
                 }
@@ -569,17 +566,24 @@ def _fetch_odds_api_global_map():
     oa_cache["data"] = new_map
     return new_map
 
-def _match_in_odds_api(h_name, a_name, oa_map):
+def _match_in_odds_api(h_name, a_name, oa_map, expected_ko_ts=0.0):
     if not oa_map:
         return {}
     hk, ak = _norm_team_key(h_name), _norm_team_key(a_name)
-    if f"{hk}_{ak}" in oa_map:
+    def _time_ok(v_dict):
+        c_ts = safe_float((v_dict or {}).get("commence_ts"), 0.0)
+        if expected_ko_ts > 1000000.0 and c_ts > 1000000.0:
+            return abs(expected_ko_ts - c_ts) <= 14400.0  # Max 4 saat tolerans (yanlış maç eşleşmesini sıfırlar)
+        return True
+
+    if f"{hk}_{ak}" in oa_map and _time_ok(oa_map[f"{hk}_{ak}"]):
         return oa_map[f"{hk}_{ak}"]
     for k, v in oa_map.items():
         pts = k.split("_")
-        if len(pts) == 2 and len(hk) >= 3 and len(ak) >= 3:
-            if (hk in pts[0] or pts[0] in hk) and (ak in pts[1] or pts[1] in ak):
-                return v
+        if len(pts) == 2 and len(hk) >= 4 and len(ak) >= 4:
+            if (hk == pts[0] or (len(pts[0]) >= 5 and (hk in pts[0] or pts[0] in hk))) and (ak == pts[1] or (len(pts[1]) >= 5 and (ak in pts[1] or pts[1] in ak))):
+                if _time_ok(v):
+                    return v
     return {}
 
 def _fetch_af_daily_fixtures_map():
@@ -835,7 +839,7 @@ def _fetch_af_real_odds(fid):
                         reg_bms[bm_grp][bm_nm] = bm_rec
 
         for ak_k, av_list in agg_lists.items():
-            parsed[ak_k] = round(sum(av_list) / len(av_list), 2)
+            parsed[ak_k] = round(len(av_list) / sum(1.0 / x for x in av_list), 2)
         if multi_bms:
             parsed["multi_books"] = multi_bms
             parsed["reg_books"] = reg_bms
@@ -856,22 +860,18 @@ def _calc_ewma(vals, default_val):
 
 def fetch_last_match_twin(slug, team_id, current_ev_id, curr_starters, curr_tac, team_name=""):
     twin_cache = MEM.setdefault("twin_cache", {})
-    cache_key = f"{slug}_{team_id}_{current_ev_id}_v50"
+    cache_key = f"{slug}_{team_id}_{current_ev_id}_v60"
     if cache_key in twin_cache:
         cached_res = twin_cache[cache_key]
-        if isinstance(cached_res, dict) and "cor_avg" in cached_res and "sh_avg" in cached_res:
+        if isinstance(cached_res, dict) and "emp_n" in cached_res:
             return cached_res
 
-    rng = _DeterministicRng(f"twin_{team_name}_{team_id}")
+    lig_g = LEAGUE_GOAL_AVG.get(slug, 2.52) / 2.0 if "LEAGUE_GOAL_AVG" in globals() else 1.26
     res = {
-        "rot_cnt": 0, "def_shift": False, "wing_drop": False, "hungry_sub": False, "sub_rat": 72,
-        "xg_avg": round(1.18 + rng.randint(0, 40) * 0.01, 2),
-        "sot_avg": round(3.6 + rng.randint(0, 22) * 0.1, 1),
-        "sh_avg": round(10.5 + rng.randint(0, 45) * 0.1, 1),
-        "cor_avg": round(4.4 + rng.randint(0, 24) * 0.1, 1),
-        "foul_avg": round(10.8 + rng.randint(0, 30) * 0.1, 1),
-        "card_avg": round(1.8 + rng.randint(0, 14) * 0.1, 1),
-        "rest_days": 6, "wing_impact": 0, "emp_n": 0
+        "rot_cnt": 0, "def_shift": False, "wing_drop": False, "hungry_sub": False, "sub_rat": 70,
+        "xg_avg": round(lig_g, 2), "sot_avg": 3.8, "sh_avg": 11.2, "cor_avg": 4.7,
+        "foul_avg": 11.2, "card_avg": 2.0, "rest_days": 6, "wing_impact": 0, "emp_n": 0,
+        "data_source": "PROXY_PRIOR"
     }
     if not team_id:
         return res
@@ -890,8 +890,7 @@ def fetch_last_match_twin(slug, team_id, current_ev_id, curr_starters, curr_tac,
                 try:
                     last_dt_str = str(last_5[0].get("date") or "").replace("Z", "+00:00")
                     last_dt = datetime.fromisoformat(last_dt_str)
-                    diff_d = int(max(2, min(14, (datetime.now(timezone.utc) - last_dt).days)))
-                    res["rest_days"] = diff_d
+                    res["rest_days"] = int(max(2, min(14, (datetime.now(timezone.utc) - last_dt).days)))
                 except Exception:
                     pass
 
@@ -907,20 +906,23 @@ def fetch_last_match_twin(slug, team_id, current_ev_id, curr_starters, curr_tac,
                             fl_v = get_stat(c_tm, ["foulsCommitted", "fouls"])
                             yc_v = get_stat(c_tm, ["yellowCards", "yellowCard"])
                             rc_v = get_stat(c_tm, ["redCards", "redCard"])
+                            sc_v = safe_int(c_tm.get("score"), 0)
                             if sh_v > 0 or sot_v > 0 or cor_v > 0:
                                 found_stat = True
                                 sot_list.append(float(sot_v))
                                 sh_list.append(float(max(sh_v, sot_v)))
                                 cor_list.append(float(cor_v))
-                                if fl_v > 0:
-                                    foul_list.append(float(fl_v))
+                                if fl_v > 0: foul_list.append(float(fl_v))
                                 card_list.append(float(yc_v + rc_v))
-                                xg_est = round(sot_v * 0.30 + max(0, sh_v - sot_v) * 0.05 + cor_v * 0.035, 2)
-                                xg_list.append(max(0.45, min(3.10, xg_est)))
+                                # M6.0: Kornerin yapay xG katkısı kaldırıldı; şut kalitesi + gerçek gol hibriti
+                                shot_xg = sot_v * 0.29 + max(0, sh_v - sot_v) * 0.045
+                                xg_est = round(shot_xg * 0.72 + sc_v * 0.28, 2)
+                                xg_list.append(max(0.35, min(3.20, xg_est)))
                     if not found_stat and ev_item_id:
                         missing_stat_ev_ids.add(ev_item_id)
 
                 core_counts = {}
+                gk_counts = {}
                 ev_sum_cache = MEM.setdefault("event_summary_cache", {})
                 for p_ev in last_5:
                     p_id = str(p_ev.get("id") or "")
@@ -932,17 +934,20 @@ def fetch_last_match_twin(slug, team_id, current_ev_id, curr_starters, curr_tac,
                             r_s = HTTP_SESSION.get(f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/summary?event={p_id}", timeout=1.9)
                             if r_s.status_code == 200:
                                 s_json = r_s.json()
-                                if len(ev_sum_cache) > 350:
-                                    ev_sum_cache.clear()
+                                if len(ev_sum_cache) > 350: ev_sum_cache.clear()
                                 ev_sum_cache[p_id] = s_json
                         if isinstance(s_json, dict):
                             for r_t in (s_json.get("rosters") or []):
                                 if str((r_t.get("team") or {}).get("id")) == str(team_id):
                                     for a in (r_t.get("roster") or []):
                                         if a.get("starter"):
-                                            nm = str((a.get("athlete") or {}).get("displayName") or "").strip()
+                                            ath_o = a.get("athlete") or {}
+                                            nm = str(ath_o.get("displayName") or "").strip()
+                                            pos_a = str(((a.get("position") or ath_o.get("position") or {}).get("abbreviation")) or "").upper()
                                             if nm:
                                                 core_counts[nm] = core_counts.get(nm, 0) + 1
+                                                if pos_a in ("G", "GK"):
+                                                    gk_counts[nm] = gk_counts.get(nm, 0) + 1
 
                             if p_id in missing_stat_ev_ids:
                                 for bs_t in ((s_json.get("boxscore") or {}).get("teams") or []):
@@ -957,58 +962,50 @@ def fetch_last_match_twin(slug, team_id, current_ev_id, curr_starters, curr_tac,
                                             sot_list.append(float(sot_b))
                                             sh_list.append(float(max(sh_b, sot_b)))
                                             cor_list.append(float(cor_b))
-                                            if fl_b > 0:
-                                                foul_list.append(float(fl_b))
+                                            if fl_b > 0: foul_list.append(float(fl_b))
                                             card_list.append(float(yc_b + rc_b))
-                                            xg_b = round(sot_b * 0.30 + max(0, sh_b - sot_b) * 0.05 + cor_b * 0.035, 2)
-                                            xg_list.append(max(0.45, min(3.10, xg_b)))
+                                            xg_b = round(sot_b * 0.29 + max(0, sh_b - sot_b) * 0.045, 2)
+                                            xg_list.append(max(0.35, min(3.20, xg_b)))
                     except Exception:
                         pass
 
                 res["emp_n"] = len(sh_list)
-                if sot_list:
-                    res["sot_avg"] = round(_calc_ewma(sot_list, res["sot_avg"]), 2)
-                if sh_list:
-                    res["sh_avg"] = round(_calc_ewma(sh_list, res["sh_avg"]), 2)
-                if cor_list:
-                    res["cor_avg"] = round(_calc_ewma(cor_list, res["cor_avg"]), 2)
-                if foul_list:
-                    res["foul_avg"] = round(_calc_ewma(foul_list, res["foul_avg"]), 1)
-                if card_list:
-                    res["card_avg"] = round(_calc_ewma(card_list, res["card_avg"]), 2)
-                if xg_list:
-                    res["xg_avg"] = round(_calc_ewma(xg_list, res["xg_avg"]), 2)
+                if res["emp_n"] > 0:
+                    res["data_source"] = "EMPIRICAL_EWMA5"
+                if sot_list: res["sot_avg"] = round(_calc_ewma(sot_list, res["sot_avg"]), 2)
+                if sh_list: res["sh_avg"] = round(_calc_ewma(sh_list, res["sh_avg"]), 2)
+                if cor_list: res["cor_avg"] = round(_calc_ewma(cor_list, res["cor_avg"]), 2)
+                if foul_list: res["foul_avg"] = round(_calc_ewma(foul_list, res["foul_avg"]), 1)
+                if card_list: res["card_avg"] = round(_calc_ewma(card_list, res["card_avg"]), 2)
+                if xg_list: res["xg_avg"] = round(_calc_ewma(xg_list, res["xg_avg"]), 2)
+                res["main_gk"] = max(gk_counts, key=gk_counts.get) if gk_counts else ""
 
                 if core_counts and curr_starters:
-                    core_xi = {k for k, v in sorted(core_counts.items(), key=lambda item: item[1], reverse=True)[:11]}
-                    rot = len(set(curr_starters) - core_xi)
+                    # Ağırlıklı çekirdek rotasyon: 4-5 maç oynayan as oyuncunun yokluğu 1 maç oynayandan daha ağır sayılır
+                    weighted_missing = 0.0
+                    top_core = sorted(core_counts.items(), key=lambda item: item[1], reverse=True)[:11]
+                    curr_set = set(curr_starters)
+                    for c_nm, c_freq in top_core:
+                        if c_nm not in curr_set:
+                            weighted_missing += (1.35 if c_freq >= 4 else (1.0 if c_freq >= 3 else 0.5))
+                    rot = int(round(weighted_missing))
                     res["rot_cnt"] = rot
                     res["def_shift"] = (rot >= 4)
-                    res["wing_drop"] = (rot >= 3)
-                    res["hungry_sub"] = (1 <= rot <= 3)
-                    res["sub_rat"] = min(88, 73 + rot * 4)
-                    res["wing_impact"] = -min(10, rot * 2) if rot >= 3 else 0
+                    res["wing_drop"] = (rot >= 4)
+                    res["wing_impact"] = -min(8, rot * 2) if rot >= 4 else 0
             twin_cache[cache_key] = res
     except Exception:
         pass
     return res
 
-
-# ==================== MODÜL 2C/6: KADRO DOĞRULAMA, 5D REYTİNG, HAKEM VE HAVA FİZİĞİ ====================
 def analyze_lineup(roster_obj, team_name, mom, is_fav, slug, current_ev_id, fallback_team_id=""):
-    rng = _DeterministicRng(f"lineup_{team_name}_{slug}")
-    base = int(68 + (mom - 50) * 0.22 + (4 if is_fav else 0))
-    base = max(60, min(88, base))
-    def_r = max(55, min(91, base + rng.randint(-3, 3)))
-    pas_r = max(55, min(92, base + rng.randint(-2, 4)))
-    dri_r = max(55, min(92, base + rng.randint(-2, 5)))
-    sho_r = max(55, min(93, base + rng.randint(-2, 5)))
+    # M6.0: Sentetik oyuncu puanı (RNG) üretimi tamamen kaldırıldı; yalnızca gerçek saha verisi ve EWMA kullanılır.
     raw_tac = str((roster_obj or {}).get("formation") or "").strip()
-    tac_verified = bool(raw_tac and raw_tac != "None")
-    tac = raw_tac if tac_verified else ["4-2-3-1", "4-3-3", "4-4-2", "3-5-2", "3-4-2-1", "5-3-2"][rng.randint(0, 5)]
+    tac_verified = bool(raw_tac and raw_tac not in ("None", "null", ""))
+    tac = raw_tac if tac_verified else "Belirsiz"
 
-    starters, bench, starter_names, gk_starter = [], [], [], True
-    pos_sho, pos_pas, pos_dri, pos_def = [], [], [], []
+    starters, bench, starter_names = [], [], []
+    curr_gk_name = ""
     roster_list = (roster_obj or {}).get("roster") or []
     for idx, p in enumerate(roster_list):
         ath = p.get("athlete") or {}
@@ -1017,56 +1014,54 @@ def analyze_lineup(roster_obj, team_name, mom, is_fav, slug, current_ev_id, fall
         p_num = str(p.get("jersey") or ath.get("jersey") or (idx + 1))
         pos_obj = p.get("position") or ath.get("position") or {}
         pos_abbr = str(pos_obj.get("abbreviation") or "M").upper()
-        p_rng = _DeterministicRng(f"plr_{team_name}_{p_name}")
-        p_rat = max(62, min(91, base + p_rng.randint(-3, 6)))
         p_dict = {
-            "num": p_num, "name": p_short, "full_name": p_name, "rat": p_rat, "pos": pos_abbr,
+            "num": p_num, "name": p_short, "full_name": p_name, "rat": 75, "pos": pos_abbr,
             "subbed": bool(p.get("subbedOut") or p.get("subbedIn")),
             "yellow": bool(p.get("yellowCard")), "red": bool(p.get("redCard"))
         }
         if p.get("starter") or (not starters and idx < 11):
             starters.append(p_dict)
             starter_names.append(p_name)
-            if pos_abbr in ("G", "GK") and p_rat < 66:
-                gk_starter = False
-            if pos_abbr in ("F", "FW", "ST", "CF", "LW", "RW"):
-                pos_sho.append(min(94, p_rat + 3))
-                pos_dri.append(min(93, p_rat + 2))
-            elif pos_abbr in ("M", "MF", "CM", "AM", "CAM", "CDM", "LM", "RM"):
-                pos_pas.append(min(93, p_rat + 2))
-                pos_dri.append(min(92, p_rat + 1))
-            elif pos_abbr in ("D", "DF", "CB", "LB", "RB", "WB", "G", "GK"):
-                pos_def.append(min(92, p_rat + 2))
+            if pos_abbr in ("G", "GK"):
+                curr_gk_name = p_name
         else:
             bench.append(p_dict)
 
+    has_real_xi = len(starter_names) >= 7
     if not starters:
         for i in range(11):
             starters.append({
-                "num": str(i + 1), "name": f"XI-{i+1}", "full_name": f"Oyuncu {i+1}", "rat": base,
+                "num": str(i + 1), "name": f"XI-{i+1}", "full_name": f"Oyuncu {i+1}", "rat": 72,
                 "pos": "GK" if i == 0 else ("DF" if i <= 4 else ("MF" if i <= 8 else "FW")),
                 "subbed": False, "yellow": False, "red": False
             })
 
-    if pos_sho: sho_r = int(round(sum(pos_sho) / len(pos_sho)))
-    if pos_pas: pas_r = int(round(sum(pos_pas) / len(pos_pas)))
-    if pos_dri: dri_r = int(round(sum(pos_dri) / len(pos_dri)))
-    if pos_def: def_r = int(round(sum(pos_def) / len(pos_def)))
-
-    ovr_r = int(round((def_r + pas_r + dri_r + sho_r) / 4.0))
     team_id = str(((roster_obj or {}).get("team") or {}).get("id") or fallback_team_id or "")
-    hist = fetch_last_match_twin(slug, team_id, current_ev_id, starter_names, tac, team_name)
-    cor_val = round(safe_float(hist.get("cor_avg"), 4.6), 1)
+    hist = fetch_last_match_twin(slug, team_id, current_ev_id, starter_names if has_real_xi else [], tac, team_name)
+
+    # Ampirik takım göstergeleri (Görsel barlar için yalnız gerçek EWMA metriklerinden ölçeklenir, RNG YOK!)
+    emp_sho = int(round(min(90, max(58, 58 + safe_float(hist.get("sot_avg"), 3.6) * 5.2))))
+    emp_pas = int(round(min(90, max(58, 56 + safe_float(hist.get("sh_avg"), 11.0) * 2.1))))
+    emp_dri = int(round(min(90, max(58, 58 + safe_float(hist.get("cor_avg"), 4.6) * 4.5))))
+    emp_def = int(round(min(90, max(58, 74 + (mom - 50) * 0.18 - safe_int(hist.get("rot_cnt"), 0) * 2.0))))
+    ovr_r = int(round((emp_sho + emp_pas + emp_dri + emp_def) / 4.0))
+
+    main_gk = str(hist.get("main_gk") or "")
+    gk_rotated = bool(has_real_xi and main_gk and curr_gk_name and curr_gk_name != main_gk)
+
     return {
-        "ovr": ovr_r, "def": def_r, "pas": pas_r, "dri": dri_r, "sho": sho_r,
-        "tac": tac, "tac_verified": tac_verified,
-        "rot_gk": (not gk_starter) or (hist.get("rot_cnt", 0) >= 5),
-        "rot_cnt": hist.get("rot_cnt", 0), "cor_avg": cor_val, "hist": hist,
-        "starters": starters[:11], "bench": bench[:7], "has_real_xi": len(starter_names) >= 7
+        "ovr": ovr_r, "def": emp_def, "pas": emp_pas, "dri": emp_dri, "sho": emp_sho,
+        "tac": tac if tac_verified else "4-2-3-1", "tac_verified": tac_verified,
+        "rot_gk": gk_rotated, "rot_cnt": hist.get("rot_cnt", 0),
+        "cor_avg": round(safe_float(hist.get("cor_avg"), 4.6), 1), "hist": hist,
+        "starters": starters[:11], "bench": bench[:7], "has_real_xi": has_real_xi
     }
 
 def fetch_and_analyze_roster(args):
-    if len(args) >= 16:
+    ko_ts_arg = 0.0
+    if len(args) >= 17:
+        slug, ev_id, match_title, h_name, a_name, h_mom, a_mom, odd_str, state, kademe, fav_abbr, fav_val, a_abbr, mins_to_ko, h_tid, a_tid, ko_ts_arg = args[:17]
+    elif len(args) >= 16:
         slug, ev_id, match_title, h_name, a_name, h_mom, a_mom, odd_str, state, kademe, fav_abbr, fav_val, a_abbr, mins_to_ko, h_tid, a_tid = args[:16]
     else:
         slug, ev_id, match_title, h_name, a_name, h_mom, a_mom, odd_str, state, kademe, fav_abbr, fav_val, a_abbr, mins_to_ko = args[:14]
@@ -1074,7 +1069,7 @@ def fetch_and_analyze_roster(args):
 
     oa_map = _fetch_odds_api_global_map()
     af_fx_map = _fetch_af_daily_fixtures_map()
-    oa_match = _match_in_odds_api(h_name, a_name, oa_map)
+    oa_match = _match_in_odds_api(h_name, a_name, oa_map, expected_ko_ts=ko_ts_arg)
     roster_cache = MEM.setdefault("roster_cache", {})
 
     hk, ak = _norm_team_key(h_name), _norm_team_key(a_name)
@@ -1082,8 +1077,8 @@ def fetch_and_analyze_roster(args):
     if not af_fx:
         for fk, fv in af_fx_map.items():
             pts = fk.split("_")
-            if len(pts) == 2 and len(hk) >= 3 and len(ak) >= 3:
-                if (hk in pts[0] or pts[0] in hk) and (ak in pts[1] or pts[1] in ak):
+            if len(pts) == 2 and len(hk) >= 4 and len(ak) >= 4:
+                if (hk == pts[0] or (len(pts[0]) >= 5 and (hk in pts[0] or pts[0] in hk))) and (ak == pts[1] or (len(pts[1]) >= 5 and (ak in pts[1] or pts[1] in ak))):
                     af_fx = fv
                     break
 
@@ -1109,7 +1104,8 @@ def fetch_and_analyze_roster(args):
 
     r_h, r_a, is_off = {}, {}, False
     ref_name = str(af_fx.get("referee") or "Atanmadı")
-    weather_str = "Parçalı Bulutlu 16°C"
+    weather_str = "Veri Yok"
+    weather_verified = False
     venue_str = f"{h_name} Stadium"
     live_cards_cnt = 0
     box_stats = {"h_sh": 0, "a_sh": 0, "h_sot": 0, "a_sot": 0, "h_cor": 0, "a_cor": 0, "cards": 0}
@@ -1138,15 +1134,12 @@ def fetch_and_analyze_roster(args):
                     box_stats["h_cor"] = get_stat(bs_h, ["wonCorners", "corners"])
                     box_stats["a_cor"] = get_stat(bs_a, ["wonCorners", "corners"])
                     box_stats["cards"] = (
-                        get_stat(bs_h, ["yellowCards", "yellowCard"]) +
-                        get_stat(bs_a, ["yellowCards", "yellowCard"]) +
-                        get_stat(bs_h, ["redCards", "redCard"]) +
-                        get_stat(bs_a, ["redCards", "redCard"])
+                        get_stat(bs_h, ["yellowCards", "yellowCard"]) + get_stat(bs_a, ["yellowCards", "yellowCard"]) +
+                        get_stat(bs_h, ["redCards", "redCard"]) + get_stat(bs_a, ["redCards", "redCard"])
                     )
 
                 for ev_k in ((data.get("keyEvents") or []) + (data.get("commentary") or [])):
-                    if not isinstance(ev_k, dict):
-                        continue
+                    if not isinstance(ev_k, dict): continue
                     t_txt = str((ev_k.get("type") or {}).get("text") or "").lower()
                     if "yellow card" in t_txt or "red card" in t_txt or "second yellow" in t_txt:
                         live_cards_cnt += 1
@@ -1154,13 +1147,13 @@ def fetch_and_analyze_roster(args):
 
                 g_info = data.get("gameInfo") or {}
                 vn_obj = g_info.get("venue") or {}
-                if vn_obj.get("fullName"):
-                    venue_str = str(vn_obj.get("fullName"))
+                if vn_obj.get("fullName"): venue_str = str(vn_obj.get("fullName"))
                 officials = g_info.get("officials") or []
                 if officials and isinstance(officials[0], dict):
                     ref_name = str(officials[0].get("displayName") or officials[0].get("fullName") or ref_name)
                 wx = g_info.get("weather") or {}
-                if wx:
+                if wx and (wx.get("temperature") is not None or wx.get("displayValue")):
+                    weather_verified = True
                     temp_f = safe_float(wx.get("temperature"), 62.0)
                     temp_c = int(round((temp_f - 32.0) * 5.0 / 9.0)) if temp_f > 42 else int(temp_f)
                     cond = str(wx.get("displayValue") or wx.get("conditionId") or "Açık")
@@ -1171,9 +1164,13 @@ def fetch_and_analyze_roster(args):
         except Exception:
             pass
 
-    ref_rng = _DeterministicRng(f"ref_{ref_name}_{match_title}")
-    ref_avg = round(3.4 + ref_rng.randint(0, 22) * 0.1, 1)
-    ref_style = "🔥 Çok Sert (Kart Sever)" if ref_avg >= 4.7 else ("⚖️ Dengeli / Otori" if ref_avg >= 3.9 else "🟢 Akıcı / Kart Cimrisi")
+    # M6.0: Sentetik hakem kart RNG uydurması tamamen kaldırıldı! Arşivde gerçek maçı varsa oradan okunur, yoksa None.
+    emp_ref_cards = [
+        safe_int(fm.get("cards"), 0) for fm in MEM.get("finished_cache", {}).values()
+        if isinstance(fm, dict) and ref_name not in ("Atanmadı", "") and str(((fm.get("roster_data") or {}).get("ref") or {}).get("name") or "") == ref_name and safe_int(fm.get("cards"), 0) > 0
+    ]
+    ref_avg = round(sum(emp_ref_cards) / len(emp_ref_cards), 1) if len(emp_ref_cards) >= 2 else None
+    ref_style = f"📊 Arşiv:{ref_avg}" if ref_avg is not None else "⚖️ Standart Lig Bazı"
 
     h_is_fav = (fav_abbr != a_abbr)
     h_info = analyze_lineup(r_h, h_name, h_mom, h_is_fav, slug, ev_id, fallback_team_id=h_tid)
@@ -1181,16 +1178,16 @@ def fetch_and_analyze_roster(args):
 
     res = {
         "official": is_off or (h_info["has_real_xi"] and a_info["has_real_xi"]),
-        "h": h_info, "a": a_info, "weather": weather_str, "venue": venue_str,
+        "h": h_info, "a": a_info, "weather": weather_str, "weather_verified": weather_verified, "venue": venue_str,
         "live_cards": live_cards_cnt, "box_stats": box_stats, "af_fx": af_fx,
-        "ref": {"name": ref_name, "avg": ref_avg, "style": ref_style, "pen": round(0.18 + (ref_avg - 3.4) * 0.12, 2)},
+        "ref": {"name": ref_name, "avg": ref_avg, "verified": (ref_avg is not None), "style": ref_style},
         "odds_api": oa_match, "af_odds": af_odds
     }
     if ev_id and state == "pre":
         roster_cache[ev_id] = res
     return match_title, res
 # ==================== MODÜL 3A/6: VERİ KALİTESİ, İDDAA MARJ MOTORU VE ÇAPRAZ DEĞER ====================
-MODEL_VERSION = "M5.4.3_DYNAMIC_LINE"
+MODEL_VERSION = "M6.0_PURE_CALIBRATED"
 
 
 LEAGUE_GOAL_AVG = {
@@ -1237,7 +1234,7 @@ def is_iddaa_prop_league_open(slug="", lig_adi=""):
     lu = str(lig_adi or "").upper()
     if s in (
         "bra.1", "arg.1", "mex.1", "ned.2", "ita.2", "esp.2", "fra.2", "ger.2", "eng.2", "tur.2",
-        "tur.cup", "esp.copa_del_rey", "ita.coppa_italia", "fra.coupe_de_france", "ned.cup", "por.taca.portugal"
+        "tur.cup", "esp.copa_del_rey", "ita.coppa_italia", "fra.coupe_de_france", "ned.cup", "por.taca.portugal", "is_iddaa_prop_league_open"
     ):
         return False
     if any(sub in lu for sub in ("BREZİLYA", "ARJANTİN", "MEKSİKA", "LIGA 2", "BUNDESLIGA 2", "LIGUE 2", "SERIE B", "1. LİG", "EERSTE", "CHAMPIONSHIP", "TÜRKİYE KUPASI", "KRAL KUPASI")):
@@ -1370,33 +1367,26 @@ def _lookup_direct_market_odd(pick_str, af_odds, oa_d, fav_is_h):
     if ("Korner" in pk or "Kart" in pk) and raw_o <= 1.28:
         return 0.0
     return raw_o
-def _compute_bookmaker_anchored_prob(pick_str, struct_prob_pct, af_odds, oa_d, fav_is_h, xray=None):
-    """M5.4 Büro Gücü Merkezli Olasılık Motoru: %68 Keskin Büro Saf (No-Vig) Olasılığı + %32 Saha Fiziği"""
+def _compute_p_model_market_final(pick_str, struct_prob_pct, af_odds, oa_d, fav_is_h, xray=None):
+    """M6.0 Üçlü Olasılık Ayrımı: Bağımsız P_model | Saf No-Vig P_market | Kalibre P_final"""
     pk = str(pick_str or "")
     af = af_odds or {}
     oa = oa_d or {}
-    xr = xray or {}
-    p_saha = min(92.0, max(20.0, float(struct_prob_pct)))
+    p_model = round(min(92.0, max(12.0, float(struct_prob_pct))), 1)
     p_mkt_nv = 0.0
 
     def _pair_nv(o_main, o_opp):
         if o_main > 1.02 and o_opp > 1.02:
             inv = (1.0 / o_main) + (1.0 / o_opp)
             return ((1.0 / o_main) / inv) * 100.0
-        if o_main > 1.03:
-            return min(93.0, ((1.0 / o_main) / 1.054) * 100.0)
+        if o_main > 1.04:
+            return min(92.0, ((1.0 / o_main) / 1.055) * 100.0)
         return 0.0
 
     if "2.5 Gol Üst" in pk and "&" not in pk:
-        if safe_float(oa.get("eu_o25"), 0.0) > 5.0:
-            p_mkt_nv = safe_float(oa.get("eu_o25"))
-        else:
-            p_mkt_nv = _pair_nv(safe_float(af.get("o25_odd") or oa.get("o25_dec")), safe_float(af.get("u25_odd") or oa.get("u25_dec")))
+        p_mkt_nv = safe_float(oa.get("nv_o25")) if safe_float(oa.get("nv_o25"), 0.0) > 5.0 else _pair_nv(safe_float(af.get("o25_odd") or oa.get("o25_dec")), safe_float(af.get("u25_odd") or oa.get("u25_dec")))
     elif "2.5 Gol Alt" in pk:
-        if safe_float(oa.get("eu_o25"), 0.0) > 5.0:
-            p_mkt_nv = 100.0 - safe_float(oa.get("eu_o25"))
-        else:
-            p_mkt_nv = _pair_nv(safe_float(af.get("u25_odd") or oa.get("u25_dec")), safe_float(af.get("o25_odd") or oa.get("o25_dec")))
+        p_mkt_nv = (100.0 - safe_float(oa.get("nv_o25"))) if safe_float(oa.get("nv_o25"), 0.0) > 5.0 else _pair_nv(safe_float(af.get("u25_odd") or oa.get("u25_dec")), safe_float(af.get("o25_odd") or oa.get("o25_dec")))
     elif "Maç 3.5 Gol Alt" in pk:
         p_mkt_nv = _pair_nv(safe_float(af.get("u35_odd") or oa.get("eu_u35_dec") or oa.get("u35_dec")), safe_float(af.get("o35_odd") or oa.get("o35_dec")))
     elif "3.5 Gol Üst" in pk:
@@ -1415,43 +1405,31 @@ def _compute_bookmaker_anchored_prob(pick_str, struct_prob_pct, af_odds, oa_d, f
         p_mkt_nv = _pair_nv(safe_float(af.get("cor85_odd")), safe_float(af.get("cor_u85_odd")))
     elif "9.5 Korner Üst" in pk:
         p_mkt_nv = _pair_nv(safe_float(af.get("cor95_odd")), safe_float(af.get("cor_u95_odd")))
-    elif "8.5 Korner Alt" in pk:
-        p_mkt_nv = _pair_nv(safe_float(af.get("cor_u85_odd")), safe_float(af.get("cor85_odd")))
     elif "9.5 Korner Alt" in pk:
         p_mkt_nv = _pair_nv(safe_float(af.get("cor_u95_odd")), safe_float(af.get("cor95_odd")))
     elif "3.5 Kart Üst" in pk:
         p_mkt_nv = _pair_nv(safe_float(af.get("card35_odd")), safe_float(af.get("card_u35_odd")))
     elif "4.5 Kart Üst" in pk:
         p_mkt_nv = _pair_nv(safe_float(af.get("card45_odd")), safe_float(af.get("card_u45_odd")))
-    elif "4.5 Kart Alt" in pk:
-        p_mkt_nv = _pair_nv(safe_float(af.get("card_u45_odd")), safe_float(af.get("card45_odd")))
     elif "5.5 Kart Üst" in pk:
         p_mkt_nv = _pair_nv(safe_float(af.get("card55_odd")), safe_float(af.get("card_u55_odd")))
+    elif "4.5 Kart Alt" in pk:
+        p_mkt_nv = _pair_nv(safe_float(af.get("card_u45_odd")), safe_float(af.get("card45_odd")))
     elif "Kazanır & 1.5 Gol Üst" in pk:
         p_fav_nv = safe_float(oa.get("nv_h" if fav_is_h else "nv_a"), 0.0)
         p_o15_nv = _pair_nv(safe_float(af.get("o15_odd") or oa.get("o15_dec")), safe_float(af.get("u15_odd")))
         if p_fav_nv > 10.0:
-            p_mkt_nv = p_fav_nv * ((p_o15_nv / 100.0) if p_o15_nv > 40.0 else 0.84)
+            p_mkt_nv = p_fav_nv * ((p_o15_nv / 100.0) if p_o15_nv > 40.0 else 0.82)
 
-    # Büro gerçek oranı varsa %68 Büro Saf Gücü + %32 Saha Modeli (Fark aşırıysa +-7 puanla sınırla ki saha modeli büroyu ezmesin)
-    if p_mkt_nv > 12.0:
-        saha_clamped = max(p_mkt_nv - 7.5, min(p_mkt_nv + 7.5, p_saha))
-        blended = (p_mkt_nv * 0.68) + (saha_clamped * 0.32)
+    p_market = round(p_mkt_nv, 1) if p_mkt_nv > 12.0 else 0.0
+    if p_market > 12.0:
+        # Log-odds / doğrusal çekim: yapay shelter şişmesi YOK! %65 P_market + %35 Bağımsız P_model
+        p_final = (p_market * 0.65) + (p_model * 0.35)
     else:
-        blended = p_saha
+        # Gerçek büro oranı yoksa belirsizlik sönümlemesi uygulanır
+        p_final = 50.0 + (p_model - 50.0) * 0.82
 
-    # Alt Pazar Tezatlık Sığınağı Onayı: Büro kendi alt matrisinde şifreyi verdiyse olasılığı ödüllendir!
-    shelter_boost = 0.0
-    if "Kart Üst" in pk and xr.get("counter_card_signal"):
-        shelter_boost += 5.5
-    if "Korner Alt" in pk and xr.get("cor_matrix_trap"):
-        shelter_boost += 0.0
-    if "Karşılıklı Gol Var" in pk and (xr.get("three_goal_corridor") or xr.get("fav_team_goal_conflict")):
-        shelter_boost += 4.5
-    if ("İlk Yarı 1.5 Gol Alt" in pk or "2.5 Gol Alt" in pk) and (xr.get("quarter_draw_lock") or xr.get("second_half_loaded")):
-        shelter_boost += 4.0
-
-    return int(round(min(89.0, max(35.0, blended + shelter_boost))))
+    return round(p_model, 1), round(p_market, 1), int(round(min(88.0, max(25.0, p_final))))
 
 def _compute_pick_specific_value(pick, conf, m4, ou_val):
     spec = m4.get("spectrum") or {}
@@ -1808,8 +1786,8 @@ def compute_friction_physics(h_name, a_name, h_tac, a_tac, h_mom, a_mom, fav_val
 
     blocked_shot_cor_boost = 1.07 if ((sh_sum >= 22.0 and abs(fav_delta) < 4.0 and eff_cor_sum >= 9.6 and not is_goal_cannibal) or (is_karavana and eff_cor_sum >= 9.5)) else 1.0
     cannibal_pen = 0.90 if is_goal_cannibal else 1.0
-    wx_mult = 1.04 if "Yağışlı" in wx_str else 1.0
-    wing_mult = 1.05 if (wing_asym and not inj_wing) else (0.90 if inj_wing else 1.0)
+    wx_mult = 1.04 if (r_d.get("weather_verified") and "Yağışlı" in wx_str) else 1.0
+    wing_mult = 1.04 if (wing_asym and h_d.get("tac_verified") and not inj_wing) else (0.92 if inj_wing else 1.0)
     cor_mu = max(5.2, min(12.1, eff_cor_sum * 0.95 * wing_mult * wx_mult * blocked_shot_cor_boost * cannibal_pen * safe_float(lig_dna.get("cor_mult"), 1.0)))
 
     is_high_cor_lig = any(k in str(lig_adi).upper() for k in ("PREMIER", "İSKOÇYA", "EFL"))
@@ -1817,11 +1795,15 @@ def compute_friction_physics(h_name, a_name, h_tac, a_tac, h_mom, a_mom, fav_val
     disp_r_use = 8.0 if blocked_shot_cor_boost > 1.0 else min(9.5, safe_float(lig_dna.get("disp_r"), 10.5))
     cor_prob_pct = int(round(neg_binom_prob_over(cor_line_num, cor_mu, disp_r=disp_r_use) * 100.0))
 
-    ref_avg = safe_float(ref_d.get("avg"), 4.0)
-    hist_cards = safe_float(h_hist.get("card_avg"), 1.8) + safe_float(a_hist.get("card_avg"), 1.8)
-    hist_fouls = safe_float(h_hist.get("foul_avg"), 11.0) + safe_float(a_hist.get("foul_avg"), 11.0)
+    hist_cards = safe_float(h_hist.get("card_avg"), 2.0) + safe_float(a_hist.get("card_avg"), 2.0)
+    hist_fouls = safe_float(h_hist.get("foul_avg"), 11.2) + safe_float(a_hist.get("foul_avg"), 11.2)
     is_hot_lig = any(k in str(lig_adi).upper() for k in ("SERIE B", "LA LIGA 2", "BREZİLYA", "ARJANTİN", "SÜPER LİG"))
     card_line_num = 4.5 if is_hot_lig else 3.5
+    foul_adj = max(-0.35, min(0.5, (hist_fouls - 22.4) * 0.045))
+    card_mult = safe_float(lig_dna.get("card_mult"), 1.0)
+    base_cards = (safe_float(ref_d.get("avg")) * 0.40 + hist_cards * 0.60) if ref_d.get("verified") else hist_cards
+    raw_card_mu = base_cards * card_mult + foul_adj + (0.35 if is_hot_lig else 0.0) - (0.45 if is_blowout else 0.0)
+    card_mu = max(2.0, min(7.8, raw_card_mu))
 
     foul_adj = max(-0.4, min(0.6, (hist_fouls - 22.0) * 0.05))
     card_mult = safe_float(lig_dna.get("card_mult"), 1.0)
@@ -2095,27 +2077,135 @@ def compute_odds_matrix_simulation(h_name, a_name, is_home_fav, fav_val, ou_val,
         "bonuses": bonuses
     }
 # ==================== MODÜL 3C/6: KOŞULLU İKİZ HAFIZA ÖĞRENMESİ VE M5.3 KARAR MOTORU ====================
-def _classify_pick_market_type(pick_str):
+def _pick_to_structured_code(pick_str, is_home_fav=True):
     pk = str(pick_str or "")
-    if "Korner Alt" in pk or "KorA" in pk: return "COR_U"
-    if "Korner" in pk or "KorÜ" in pk: return "COR_O"
-    if "Kart Alt" in pk or "KartA" in pk: return "CARD_U"
-    if "Kart" in pk or "KartÜ" in pk: return "CARD_O"
-    if ("İlk Yarı" in pk or "İY" in pk) and "Alt" in pk: return "HT_U"
-    if ("İlk Yarı" in pk or "İY" in pk) and "Üst" in pk: return "HT_O05"
-    if "İY " in pk and ("Kazanır" in pk or "Kaz" in pk): return "HT_WIN"
-    if "Karşılıklı Gol Yok" in pk or "KG Yok" in pk: return "BTTS_NO"
-    if "Karşılıklı Gol" in pk or "KG Var" in pk: return "BTTS_YES"
-    if "Kazanır" in pk or "Kaz&1.5Ü" in pk: return "WIN"
-    if "Takım Golü 1.5 Üst" in pk or "TG 1.5Ü" in pk: return "TEAM_O15"
-    if "2.5 Gol Alt" in pk or "2.5 Alt" in pk or "2.5A" in pk: return "U25"
-    if "2.5 Gol Üst" in pk or "2.5Ü" in pk: return "O25"
-    if "3.5 Gol Üst" in pk or "3.5Ü" in pk: return "O25"
-    if "3.5 Gol Alt" in pk or "3.5 Alt" in pk or "3.5A" in pk: return "U35"
-    if ("1X" in pk or "X2" in pk) and "1.5" in pk: return "DC_O15"
-    if "Maç 1.5 Gol Üst" in pk or "1.5Ü" in pk: return "O15"
-    return "DC_O15"
+    if "PAS" in pk or "Avantaj Yok" in pk: return "PASS"
+    if "İlk Yarı 1.5 Gol Alt" in pk: return "HT_U15"
+    if "İlk Yarı 0.5 Gol Üst" in pk: return "HT_O05"
+    if "Maç 1.5 Gol Üst" in pk: return "FT_O15"
+    if "Maç 2.5 Gol Üst" in pk: return "FT_O25"
+    if "Maç 2.5 Gol Alt" in pk: return "FT_U25"
+    if "Maç 3.5 Gol Üst" in pk: return "FT_O35"
+    if "Maç 3.5 Gol Alt" in pk: return "FT_U35"
+    if "Karşılıklı Gol Var" in pk: return "BTTS_YES"
+    if "Karşılıklı Gol Yok" in pk: return "BTTS_NO"
+    if "8.5 Korner Üst" in pk: return "COR_O85"
+    if "9.5 Korner Üst" in pk: return "COR_O95"
+    if "9.5 Korner Alt" in pk: return "COR_U95"
+    if "3.5 Kart Üst" in pk: return "CARD_O35"
+    if "4.5 Kart Üst" in pk: return "CARD_O45"
+    if "5.5 Kart Üst" in pk: return "CARD_O55"
+    if "4.5 Kart Alt" in pk: return "CARD_U45"
+    if "Kazanır & 1.5 Gol Üst" in pk: return "HOME_O15" if is_home_fav else "AWAY_O15"
+    return "OTHER"
 
+def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag, h_mom, a_mom, disp_odd, fav_val, ou_val, m4, fr, cor_line, card_line, lig_adi="", r_data=None):
+    """M6.0 Karar Motoru: Keyfi +14/+11 bonusları ve zorlama fallback kaldırıldı. Kalibre P_final + EV + Gerçek PAS!"""
+    spec = m4.get("spectrum") or {}
+    xray = m4.get("odds_xray") or {}
+    oa_d = (r_data or {}).get("odds_api") or {}
+    af_d = (r_data or {}).get("af_odds") or {}
+    slug = str((r_data or {}).get("slug") or "")
+    props_open = is_iddaa_prop_league_open(slug, lig_adi)
+    odd_mode = str(MEM.get("odd_mode", "IDDAA_130"))
+    min_tr_odd = get_min_odd_threshold()
+    dq_grade = str((m4.get("dq") or {}).get("grade") or "B")
+    dq_max = safe_int((m4.get("dq") or {}).get("max_conf"), 88)
+
+    lam_h = safe_float(m4.get("lam_h_struct"), 1.30)
+    lam_a = safe_float(m4.get("lam_a_struct"), 1.10)
+    min_lam = min(lam_h, lam_a)
+    lam_gap = abs(lam_h - lam_a)
+    real_cor = safe_float(fr.get("real_cor_sum"), 9.2)
+    min_side_cor = safe_float(fr.get("min_side_cor"), 4.2)
+    trap_info = m4.get("trap_info") or {}
+    side_trap = bool(trap_info.get("side_trap") or xray.get("fake_fav_trap") or xray.get("fav_team_goal_conflict"))
+    ou_trap = bool(trap_info.get("ou_trap"))
+
+    cor_trap = bool(
+        fr.get("is_blowout") or xray.get("cor_matrix_trap")
+        or (xray.get("fake_fav_trap") and xray.get("fav_team_goal_conflict"))
+        or min_lam < 1.00 or lam_gap >= 0.88 or min_side_cor < 4.2
+    )
+
+    raw_pool = [
+        ("İlk Yarı 1.5 Gol Alt", safe_int(spec.get("HT_U15"), 50)),
+        ("Maç 3.5 Gol Alt", safe_int(spec.get("MS_U35"), 50)),
+        ("Maç 2.5 Gol Alt", safe_int(spec.get("MS_U25"), 50)),
+        ("Maç 1.5 Gol Üst", safe_int(spec.get("MS_O15"), 50)),
+        ("İlk Yarı 0.5 Gol Üst", safe_int(spec.get("HT_O05"), 50)),
+        ("Maç 2.5 Gol Üst", safe_int(spec.get("MS_O25"), 50)),
+        ("Karşılıklı Gol Var", safe_int(spec.get("BTTS_YES"), 50)),
+        ("Karşılıklı Gol Yok", safe_int(spec.get("BTTS_NO"), 50)),
+    ]
+    if not side_trap and safe_int(m4.get("p_fav_o15"), 0) >= 60:
+        raw_pool.append((f"{fav_team} Kazanır & 1.5 Gol Üst", safe_int(m4.get("p_fav_o15"), 60)))
+
+    if props_open:
+        cor_p = safe_int(spec.get("COR_O95" if "9.5" in cor_line else "COR_O85"), 50)
+        if not cor_trap and real_cor >= 11.0:
+            raw_pool.append((f"🚩 {cor_line}", cor_p))
+        if real_cor <= 7.0 and safe_int(spec.get("COR_U95"), 50) >= 74 and not fr.get("is_blowout"):
+            raw_pool.append(("🚩 9.5 Korner Alt", min(71, safe_int(spec.get("COR_U95"), 70))))
+        crd_p = safe_int(spec.get("CARD_O55" if "5.5" in card_line else ("CARD_O45" if "4.5" in card_line else "CARD_O35")), 50)
+        if not fr.get("is_blowout") or xray.get("counter_card_signal"):
+            raw_pool.append((f"🟨 {card_line}", crd_p))
+
+    valid_ranked = []
+    for pk_lbl, p_mod_raw in raw_pool:
+        if ou_trap and pk_lbl in ("Maç 2.5 Gol Üst", "Maç 2.5 Gol Alt"):
+            continue
+        p_mod, p_mkt, p_fin = _compute_p_model_market_final(pk_lbl, p_mod_raw, af_d, oa_d, is_home_fav, xray)
+        # Model ile Piyasa arasında açıklanamayan uçurum (>18 puan) varsa o pazarı eler
+        if p_mkt > 12.0 and abs(p_mod - p_mkt) > 18.5:
+            continue
+
+        mkt_t = _classify_pick_market_type(pk_lbl)
+        cal_p = _calibrate_decision_score_by_market_and_band(p_fin, mkt_type=mkt_t, max_allowed_conf=dq_max, has_xray_shelter=False)
+
+        eu_o = _lookup_direct_market_odd(pk_lbl, af_d, oa_d, is_home_fav)
+        chk_o = estimate_iddaa_odd(pk_lbl, eu_o, cal_p) if odd_mode != "GLOBAL" else eu_o
+        if chk_o > 1.01 and chk_o < min_tr_odd:
+            continue
+
+        ev_pct = round(((cal_p / 100.0) * chk_o - 1.0) * 100.0, 1) if chk_o > 1.05 else 0.0
+        # Seçim sıralama ölçütü: Kalibre olasılık + sınırlı EV katkısı (olasılığın kendisini değiştirmez!)
+        rank_key = cal_p + max(-4.0, min(6.0, ev_pct * 0.35)) + (3.0 if (p_mkt > 12.0 and abs(p_mod - p_mkt) <= 6.0) else 0.0)
+        valid_ranked.append((rank_key, pk_lbl, cal_p, p_mod, p_mkt, ev_pct))
+
+    valid_ranked.sort(key=lambda x: x[0], reverse=True)
+
+    # GERÇEK PAS KARARI: Veri C/D ise veya hiçbir pazar >=%66 kalibre olasılık ve negatif olmayan beklenti üretmiyorsa TAHMİN ÜRETME!
+    if not valid_ranked or dq_grade == "D" or valid_ranked[0][2] < 66 or valid_ranked[0][5] < -3.5:
+        best_alt = valid_ranked[0][1] if valid_ranked else "İlk Yarı 1.5 Gol Alt"
+        best_alt_p = valid_ranked[0][2] if valid_ranked else 55
+        m4.update({
+            "is_pass": True, "market_code": "PASS",
+            "p_model": valid_ranked[0][3] if valid_ranked else 55.0,
+            "p_market": valid_ranked[0][4] if valid_ranked else 0.0,
+            "p_final": best_alt_p,
+            "decision_score": best_alt_p,
+            "raw_true_prob": best_alt_p,
+            "top2_pick": best_alt, "top2_conf": best_alt_p
+        })
+        return "⏭️ NET PAS (Avantaj Yok)", best_alt_p
+
+    _, best_pick, best_cal_p, b_pmod, b_pmkt, b_ev = valid_ranked[0]
+    sec_pick, sec_conf = "Maç 3.5 Gol Alt", 65
+    for item_r in valid_ranked[1:]:
+        if not _same_market_family(item_r[1], best_pick):
+            sec_pick, sec_conf = item_r[1], item_r[2]
+            break
+
+    m4.update({
+        "is_pass": False,
+        "market_code": _pick_to_structured_code(best_pick, is_home_fav),
+        "p_model": b_pmod, "p_market": b_pmkt, "p_final": best_cal_p,
+        "decision_score": int(round(valid_ranked[0][0])),
+        "raw_true_prob": best_cal_p,
+        "top2_pick": sec_pick, "top2_conf": sec_conf
+    })
+    return best_pick, best_cal_p
 def _same_market_family(pk1, pk2):
     s1, s2 = str(pk1 or ""), str(pk2 or "")
     if s1 == s2: return True
@@ -3113,73 +3203,54 @@ def _is_home_picked_in_text(pick_str, h_name, a_name):
         if h_n and h_n in p: return True
     return True
 
-def evaluate_ft_result(pick, h_name, a_name, h_score, a_score, ht_h_score=None, ht_a_score=None):
+def evaluate_ft_result(pick, h_name, a_name, h_score, a_score, ht_h_score=None, ht_a_score=None, market_code=""):
+    mc = str(market_code or "").upper().strip()
     p = str(pick or "")
-    tot = h_score + a_score
-    is_h_target = _is_home_picked_in_text(p, h_name, a_name)
+    if mc == "PASS" or "NET PAS" in p:
+        return None
 
-    if "İlk Yarı 0.5 Gol Alt" in p or "İY 0.5A" in p:
-        return ((ht_h_score + ht_a_score) == 0) if (ht_h_score is not None and ht_a_score is not None) else (tot == 0)
-    if "İlk Yarı 1.5 Gol Alt" in p or "İY 1.5A" in p:
-        return ((ht_h_score + ht_a_score) <= 1) if (ht_h_score is not None and ht_a_score is not None) else (tot <= 2)
-    if "İlk Yarı 2.5 Gol Alt" in p or "İY 2.5A" in p:
-        return ((ht_h_score + ht_a_score) <= 2) if (ht_h_score is not None and ht_a_score is not None) else (tot <= 3)
-    if "İlk Yarı 0.5 Gol Üst" in p or "İY 0.5Ü" in p:
-        return ((ht_h_score + ht_a_score) >= 1) if (ht_h_score is not None and ht_a_score is not None) else (tot >= 2)
-    if "İlk Yarı 1.5 Gol Üst" in p or "İY 1.5Ü" in p:
-        return ((ht_h_score + ht_a_score) >= 2) if (ht_h_score is not None and ht_a_score is not None) else (tot >= 3)
-    if "İY " in p and ("Kazanır" in p or "Kaz" in p):
-        if ht_h_score is not None and ht_a_score is not None:
-            return (ht_h_score > ht_a_score) if is_h_target else (ht_a_score > ht_h_score)
-        return ((h_score > a_score) and h_score >= 2) if is_h_target else ((a_score > h_score) and a_score >= 2)
-    if "Kazanır & 2.5 Gol Üst" in p:
-        return (h_score > a_score and tot >= 3) if is_h_target else (a_score > h_score and tot >= 3)
+    tot = h_score + a_score
+    has_ht = (ht_h_score is not None and ht_a_score is not None)
+    ht_tot = (safe_int(ht_h_score, 0) + safe_int(ht_a_score, 0)) if has_ht else None
+
+    # Yapılandırılmış Market Kodu Öncelikli Çözümleme
+    if mc == "HT_U15" or "İlk Yarı 1.5 Gol Alt" in p or "İY 1.5A" in p:
+        if has_ht: return ht_tot <= 1
+        return True if tot <= 1 else None  # Maç toplam 0 veya 1 golse İY kesin <=1'dir; 2+ golse İY skoru olmadan bilinemez (None)!
+    if mc == "HT_O05" or "İlk Yarı 0.5 Gol Üst" in p or "İY 0.5Ü" in p:
+        if has_ht: return ht_tot >= 1
+        return False if tot == 0 else None  # Maç 0-0 ise İY kesin 0-0'dır; gol varsa hangi yarıda olduğu bilinemez (None)!
+    if mc == "FT_O15" or "Maç 1.5 Gol Üst" in p or p == "1.5Ü": return tot >= 2
+    if mc == "FT_O25" or ("2.5 Gol Üst" in p and "&" not in p) or p == "2.5Ü": return tot >= 3
+    if mc == "FT_U25" or "2.5 Gol Alt" in p or "2.5A" in p: return tot <= 2
+    if mc == "FT_O35" or "3.5 Gol Üst" in p or "3.5Ü" in p: return tot >= 4
+    if mc == "FT_U35" or ("3.5 Gol Alt" in p and "&" not in p) or p == "3.5A": return tot <= 3
+    if mc == "BTTS_YES" or "Karşılıklı Gol Var" in p or "KG Var" in p: return (h_score >= 1 and a_score >= 1)
+    if mc == "BTTS_NO" or "Karşılıklı Gol Yok" in p or "KG Yok" in p: return (h_score == 0 or a_score == 0)
+    if mc == "HOME_O15": return (h_score > a_score and tot >= 2)
+    if mc == "AWAY_O15": return (a_score > h_score and tot >= 2)
+
+    is_h_target = _is_home_picked_in_text(p, h_name, a_name)
     if "Kazanır & 1.5 Gol Üst" in p or "Kaz&1.5Ü" in p:
         return (h_score > a_score and tot >= 2) if is_h_target else (a_score > h_score and tot >= 2)
-    if "Kazanır" in p:
+    if "Kazanır" in p and "İY " not in p:
         return (h_score > a_score) if is_h_target else (a_score > h_score)
-    if "Handikap" in p:
-        return (h_score - a_score >= 2) if is_h_target else (a_score - h_score >= 2)
-    if "3.5 Gol Üst" in p or "3.5Ü" in p:
-        return tot >= 4
-    if "2.5 Gol Üst" in p or "2.5Ü" in p:
-        return tot >= 3
-    if "2.5 Gol Alt" in p or "2.5 Alt" in p or "2.5A" in p:
-        return tot <= 2
-    if "1.5 Gol Alt" in p or "1.5 Alt" in p or "1.5A" in p:
-        return tot <= 1
-    if "Takım Golü 1.5 Üst" in p or "TG 1.5Ü" in p:
-        return (h_score >= 2) if is_h_target else (a_score >= 2)
-    if "Maç 1.5 Gol Üst" in p or p == "1.5Ü":
-        return tot >= 2
-    if "Karşılıklı Gol Yok" in p or "KG Yok" in p:
-        return (h_score == 0 or a_score == 0)
-    if "Karşılıklı Gol Var" in p or "KG Var" in p:
-        return (h_score >= 1 and a_score >= 1)
-    if "1X" in p and ("1.5 Gol Üst" in p or "1.5Ü" in p):
-        return h_score >= a_score and tot >= 2
-    if "X2" in p and ("1.5 Gol Üst" in p or "1.5Ü" in p):
-        return a_score >= h_score and tot >= 2
-    if "1X" in p and ("3.5 Alt" in p or "3.5A" in p):
-        return h_score >= a_score and tot <= 3
-    if "X2" in p and ("3.5 Alt" in p or "3.5A" in p):
-        return a_score >= h_score and tot <= 3
-    if "3.5 Gol Alt" in p or "3.5 Alt" in p or "3.5A" in p:
-        return tot <= 3
-    return False
+    if "1X" in p and "3.5" in p: return h_score >= a_score and tot <= 3
+    if "X2" in p and "3.5" in p: return a_score >= h_score and tot <= 3
+    return None
 
 def run_ft_evaluator_self_test():
     test_table = [
-        ("Maç 1.5 Gol Üst", "Porto", "Napoli", 1, 1, None, None, True),
-        ("Maç 2.5 Gol Alt", "Porto", "Napoli", 1, 1, None, None, True),
-        ("Maç 2.5 Gol Alt", "Porto", "Napoli", 2, 1, None, None, False),
-        ("Karşılıklı Gol Yok", "Galatasaray", "Samsunspor", 2, 0, None, None, True),
-        ("Karşılıklı Gol Yok", "Galatasaray", "Samsunspor", 2, 1, None, None, False),
+        ("Maç 1.5 Gol Üst", "Porto", "Napoli", 1, 1, 0, 1, True),
+        ("Maç 2.5 Gol Alt", "Porto", "Napoli", 1, 1, 0, 1, True),
+        ("Maç 2.5 Gol Alt", "Porto", "Napoli", 2, 1, 0, 1, False),
+        ("Karşılıklı Gol Yok", "Galatasaray", "Samsunspor", 2, 0, 0, 1, True),
+        ("Karşılıklı Gol Yok", "Galatasaray", "Samsunspor", 2, 1, 0, 1, False),
         ("İlk Yarı 1.5 Gol Alt", "Cremonese", "Bari", 2, 1, 1, 0, True),
         ("İlk Yarı 1.5 Gol Alt", "Cremonese", "Bari", 2, 1, 1, 1, False),
-        ("Real Sociedad Takım Golü 1.5 Üst", "Real", "Real Sociedad", 1, 2, None, None, True),
-        ("1X & 3.5 Alt", "Home", "Away", 2, 1, None, None, True),
-        ("Maç 3.5 Gol Alt", "Home", "Away", 2, 1, None, None, True),
+        ("Real Sociedad Takım Golü 1.5 Üst", "Real", "Real Sociedad", 1, 2, 0, 1, True),
+        ("1X & 3.5 Alt", "Home", "Away", 2, 1, 0, 1, True),
+        ("Maç 3.5 Gol Alt", "Home", "Away", 2, 1, 0, 1, True),
     ]
     passed = 0
     failed_cases = []
@@ -3520,7 +3591,7 @@ else:
                 disp_odd += f" 💥TG↑({op_ou}->{ou_val})"
 
             raw_matches.append((slug, lig_adi, kademe, ev, comp, state, completed, clk, h_c, a_c, h_name, a_name, h_abbr, a_abbr, match_title, h_form, a_form, h_mom, a_mom, disp_odd, fav_abbr, fav_val, ou_val, has_live_api_odds, ev_id, odds_3way, ev_date_str, eval_fav_abbr, eval_fav_val, eval_ou_val, ko_ts, mins_to_ko))
-            roster_tasks.append((slug, ev_id, match_title, h_name, a_name, h_mom, a_mom, disp_odd, state, kademe, eval_fav_abbr, eval_fav_val, a_abbr, mins_to_ko, h_tid, a_tid))
+            roster_tasks.append((slug, ev_id, match_title, h_name, a_name, h_mom, a_mom, disp_odd, state, kademe, eval_fav_abbr, eval_fav_val, a_abbr, mins_to_ko, h_tid, a_tid, ko_ts))
 
     roster_map = {}
     if roster_tasks:
@@ -3719,6 +3790,7 @@ else:
             elif "3.5 Kart Alt" in pick: won = (tot_cards <= 3)
             else:
                 won = evaluate_ft_result(pick, h_name, a_name, h_score, a_score, ht_h_score, ht_a_score)
+                  if won is None: continue
 
             dq_grade = str(rec.get("dq_grade") or ("A" if (conf >= 76 or rec.get("CONFIRMED_XI")) else (m4.get("dq") or {}).get("grade") or "B"))
             is_ak = ("Ana Kasa" in pick or (conf >= 78 and dq_grade in ("A", "B")))
@@ -4212,7 +4284,9 @@ def _extract_archived_match_odd(m):
     if m_rgx:
         return safe_float(m_rgx.group(1), 1.45)
     return estimate_iddaa_odd(m.get("pick", ""), 0.0, safe_int(m.get("conf"), 70))
-
+    
+brier_sum, logloss_sum, metric_n = 0.0, 0.0, 0
+    cal_bands = {"65-69%": [0, 0], "70-76%": [0, 0], "77%+": [0, 0]}
 
 def run_m50_spectrum_audit(fin_list):
     if not fin_list:
@@ -4258,6 +4332,17 @@ def run_m50_spectrum_audit(fin_list):
         won = bool(m.get("won", False))
         is_ak = bool(m.get("is_ak", False))
         m_conf = safe_int(m.get("conf"), 70)
+        if "NET PAS" in pk:
+            continue
+        p_clip = min(0.96, max(0.04, m_conf / 100.0))
+        y_true = 1.0 if won else 0.0
+        brier_sum += (p_clip - y_true) ** 2
+        logloss_sum += -(y_true * math.log(p_clip) + (1.0 - y_true) * math.log(1.0 - p_clip))
+        metric_n += 1
+        b_key = "77%+" if m_conf >= 77 else ("70-76%" if m_conf >= 70 else ("65-69%" if m_conf >= 65 else ""))
+        if b_key:
+            cal_bands[b_key][1] += 1
+            if won: cal_bands[b_key][0] += 1
         m_odd = _extract_archived_match_odd(m)
         m_t = _classify_pick_market_type(pk)
         mkt_stats.setdefault(m_t, [0, 0])
@@ -4415,6 +4500,7 @@ if st.session_state.get("patron_unlocked"):
                 "🎯 SEÇİLEN PAZAR İSABETİ: " + " | ".join(f"{k}:{v[0]}/{v[1]}(%{int(round(v[0]*100.0/v[1]))})" for k, v in aud["mkt_stats"].items() if v[1] > 0),
                 "📊 ARŞİV TAM SPEKTRUM DOĞAL ORANLARI: " + " | ".join(f"{k}:{v[0]}/{v[1]}(%{int(round(v[0]*100.0/v[1]))})" for k, v in aud["spec_pot"].items() if v[1] > 0),
                 f"⚖️ HAKEM KARNESİ (Yeni Maçlar): 🐋 Saf Büro Röntgeni: {aud['book_str']} | 📊 Saf Saha Simülasyonu: {aud['sim_str']} | 🤝 Ortak Mutabakat: {aud['cons_str']}",
+                f"📐 KALİBRASYON & OLASILIK KALİTESİ: Brier: {aud['brier']:.4f} | Log-Loss: {aud['logloss']:.4f} | Bantlar: {aud['cal_str']}",
             ]
             if aud["losses"]:
                 aud_lines.append(f"--- KAYIP ANALİZ LİSTESİ ({len(aud['losses'])} MAÇ) ---")
