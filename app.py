@@ -362,11 +362,11 @@ def _norm_team_key(name):
 
 _ODDS_API_SPORTS = [
     "soccer_turkey_super_league", "soccer_turkey_1_lig",
-    "soccer_epl", "soccer_efl_champ", "soccer_spl",
-    "soccer_spain_la_liga", "soccer_spain_segunda_division",
+    "soccer_epl", "soccer_efl_champ", "soccer_fa_cup", "soccer_england_efl_cup", "soccer_spl",
+    "soccer_spain_la_liga", "soccer_spain_segunda_division", "soccer_spain_copa_del_rey",
     "soccer_italy_serie_a", "soccer_italy_serie_b",
-    "soccer_germany_bundesliga", "soccer_germany_bundesliga2",
-    "soccer_france_ligue_one", "soccer_france_ligue_two",
+    "soccer_germany_bundesliga", "soccer_germany_bundesliga2", "soccer_germany_dfb_pokal",
+    "soccer_france_ligue_one", "soccer_france_ligue_two", "soccer_france_coupe_de_france",
     "soccer_netherlands_eredivisie", "soccer_portugal_primeira_liga",
     "soccer_brazil_campeonato", "soccer_argentina_primera_division", "soccer_mexico_ligamx",
     "soccer_uefa_champs_league", "soccer_uefa_europa_league", "soccer_uefa_europa_conference_league"
@@ -1235,11 +1235,14 @@ def is_iddaa_prop_league_open(slug="", lig_adi=""):
         return True
     s = str(slug or "").lower().strip()
     lu = str(lig_adi or "").upper()
-    if s in ("bra.1", "arg.1", "mex.1", "ned.2", "ita.2", "esp.2", "fra.2", "ger.2", "eng.2", "tur.2"):
+    if s in (
+        "bra.1", "arg.1", "mex.1", "ned.2", "ita.2", "esp.2", "fra.2", "ger.2", "eng.2", "tur.2",
+        "tur.cup", "esp.copa_del_rey", "ita.coppa_italia", "fra.coupe_de_france", "ned.cup", "por.taca.portugal"
+    ):
         return False
-    if any(sub in lu for sub in ("BREZİLYA", "ARJANTİN", "MEKSİKA", "LIGA 2", "BUNDESLIGA 2", "LIGUE 2", "SERIE B", "1. LİG", "EERSTE", "CHAMPIONSHIP")):
+    if any(sub in lu for sub in ("BREZİLYA", "ARJANTİN", "MEKSİKA", "LIGA 2", "BUNDESLIGA 2", "LIGUE 2", "SERIE B", "1. LİG", "EERSTE", "CHAMPIONSHIP", "TÜRKİYE KUPASI", "KRAL KUPASI")):
         return False
-    if s in IDDAA_PROP_OPEN_SLUGS:
+    if s in IDDAA_PROP_OPEN_SLUGS or s in ("ger.dfb_pokal", "eng.fa"):
         return True
     if any(x in lu for x in ("SÜPER LİG", "PREMIER", "LA LIGA", "SERIE A", "BUNDESLIGA", "LIGUE 1", "EREDIVISIE", "PORTEKİZ", "UEFA", "ŞAMPİYONLAR")):
         return True
@@ -3192,26 +3195,33 @@ _ACTIVE_LEAGUES = [
     ("uefa.europa", "🏆 UEFA AVRUPA LİGİ", 1),
     ("uefa.europa.conf", "🏆 UEFA KONFERANS LİGİ", 1),
     ("conmebol.libertadores", "🏆 COPA LIBERTADORES", 1),
-    ("tur.1", "TÜRKİYE SÜPER LİG", 1), ("tur.2", "TÜRKİYE 1. LİG", 2),
-    ("esp.1", "İSPANYA LA LIGA", 1), ("esp.2", "İSPANYA LA LIGA 2", 2),
-    ("ger.1", "ALMANYA BUNDESLIGA", 1), ("ger.2", "ALMANYA BUNDESLIGA 2", 2),
+    ("tur.1", "TÜRKİYE SÜPER LİG", 1), ("tur.2", "TÜRKİYE 1. LİG", 2), ("tur.cup", "🏆 TÜRKİYE KUPASI", 2),
+    ("esp.1", "İSPANYA LA LIGA", 1), ("esp.2", "İSPANYA LA LIGA 2", 2), ("esp.copa_del_rey", "🏆 İSPANYA KRAL KUPASI", 2),
+    ("ger.1", "ALMANYA BUNDESLIGA", 1), ("ger.2", "ALMANYA BUNDESLIGA 2", 2), ("ger.dfb_pokal", "🏆 ALMANYA DFB-POKAL", 1),
     ("eng.1", "İNGİLTERE PREMIER LİG", 1), ("eng.2", "İNGİLTERE CHAMPIONSHIP", 2),
-    ("ita.1", "İTALYA SERIE A", 1), ("ita.2", "İTALYA SERIE B", 2),
-    ("fra.1", "FRANSA LIGUE 1", 1), ("fra.2", "FRANSA LIGUE 2", 2),
-    ("ned.1", "HOLLANDA EREDIVISIE", 1), ("ned.2", "HOLLANDA EERSTE DIVISIE", 2),
-    ("por.1", "PORTEKİZ LIGA", 1), ("sco.1", "İSKOÇYA PREMIERSHIP", 1),
-    ("eng.league_cup", "İNGİLTERE EFL CUP", 1),
+    ("eng.fa", "🏆 İNGİLTERE FA CUP", 1), ("eng.league_cup", "🏆 İNGİLTERE EFL CUP", 1),
+    ("ita.1", "İTALYA SERIE A", 1), ("ita.2", "İTALYA SERIE B", 2), ("ita.coppa_italia", "🏆 İTALYA KUPASI", 1),
+    ("fra.1", "FRANSA LIGUE 1", 1), ("fra.2", "FRANSA LIGUE 2", 2), ("fra.coupe_de_france", "🏆 FRANSA KUPASI", 2),
+    ("ned.1", "HOLLANDA EREDIVISIE", 1), ("ned.2", "HOLLANDA EERSTE DIVISIE", 2), ("ned.cup", "🏆 HOLLANDA KNVB BEKER", 2),
+    ("por.1", "PORTEKİZ LIGA", 1), ("por.taca.portugal", "🏆 PORTEKİZ KUPASI", 2),
+    ("sco.1", "İSKOÇYA PREMIERSHIP", 1),
     ("bra.1", "BREZİLYA SERIE A", 1), ("arg.1", "ARJANTİN LIGA PRO", 1),
     ("mex.1", "MEKSİKA LIGA MX", 1)
 ]
 
 LEAGUE_GOAL_AVG.update({
     "uefa.champions": 2.96, "uefa.europa": 2.84,
-    "uefa.europa.conf": 2.78, "conmebol.libertadores": 2.35
+    "uefa.europa.conf": 2.78, "conmebol.libertadores": 2.35,
+    "tur.cup": 2.95, "esp.copa_del_rey": 2.85, "ger.dfb_pokal": 3.12,
+    "ita.coppa_italia": 2.68, "eng.fa": 2.90, "fra.coupe_de_france": 2.82,
+    "ned.cup": 3.18, "por.taca.portugal": 2.75
 })
 LEAGUE_DC_RHO.update({
     "uefa.champions": -0.07, "uefa.europa": -0.08,
-    "uefa.europa.conf": -0.08, "conmebol.libertadores": -0.13
+    "uefa.europa.conf": -0.08, "conmebol.libertadores": -0.13,
+    "tur.cup": -0.07, "esp.copa_del_rey": -0.08, "ger.dfb_pokal": -0.06,
+    "ita.coppa_italia": -0.09, "eng.fa": -0.07, "fra.coupe_de_france": -0.08,
+    "ned.cup": -0.05, "por.taca.portugal": -0.08
 })
 
 def _odd_to_prob(val):
@@ -4441,7 +4451,12 @@ if st.session_state.get("patron_unlocked"):
                 ("HOLLANDA EERSTE DIVISIE", "NED2"), ("HOLLANDA EREDIVISIE", "NED1"),
                 ("PORTEKİZ LIGA", "POR1"), ("İSKOÇYA PREMIERSHIP", "SCO1"),
                 ("ARJANTİN LIGA PRO", "ARG1"), ("BREZİLYA SERIE A", "BRA1"),
-                ("MEKSİKA LIGA MX", "MEX1")
+                ("MEKSİKA LIGA MX", "MEX1"),
+                ("🏆 TÜRKİYE KUPASI", "TRCUP"), ("🏆 İSPANYA KRAL KUPASI", "ESPCUP"),
+                ("🏆 ALMANYA DFB-POKAL", "GERCUP"), ("🏆 İTALYA KUPASI", "ITACUP"),
+                ("🏆 İNGİLTERE FA CUP", "FACUP"), ("🏆 İNGİLTERE EFL CUP", "EFLCUP"),
+                ("🏆 FRANSA KUPASI", "FRACUP"), ("🏆 HOLLANDA KNVB BEKER", "NEDCUP"),
+                ("🏆 PORTEKİZ KUPASI", "PORCUP")
             ]
             out = str(ln)
             for old_s, new_s in reps:
@@ -4470,7 +4485,7 @@ if st.session_state.get("patron_unlocked"):
                 mins_diff = (m_min_val - now_epoch_min) if m_min_val > 100000 else 999
                 conf_v = safe_int(pts[4].replace("%", ""), 0) if len(pts) > 4 else 0
                 is_soon = (-15 <= mins_diff <= 360) or ("✅Kadro" in ln)
-                is_high_or_val = (conf_v >= 74) or ("💎VAL" in ln) or ("|TR1|" in ln) or ("|TR2|" in ln)
+                is_high_or_val = (conf_v >= 74) or ("💎VAL" in ln) or ("|TR1|" in ln) or ("|TR2|" in ln) or ("|TRCUP|" in ln)
                 if is_soon or is_high_or_val:
                     smart_up.append(ln)
             final_txt = "\n".join([head_line] + live_lns + smart_up[:34] + ft_lns[:14])
