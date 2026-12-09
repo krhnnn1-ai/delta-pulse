@@ -385,3 +385,20 @@ def evaluate_ft_outcome(market_code: str, ft_home: int, ft_away: int, tot_cor: i
     if mc == "CARD_O35": return ("WON" if tot_cards >= 4 else "LOST") if cards_valid else "VOID_NO_DATA"
     if mc == "CARD_O45": return ("WON" if tot_cards >= 5 else "LOST") if cards_valid else "VOID_NO_DATA"
     return "VOID_NO_DATA"
+
+
+def match_in_odds_map(h_name: str, a_name: str, oa_map: dict) -> dict:
+    if not oa_map:
+        return {}
+    hk, ak = norm_team_key(h_name), norm_team_key(a_name)
+    exact = oa_map.get(f"{hk}_{ak}")
+    if exact:
+        return exact
+    for k, v in oa_map.items():
+        pts = k.split("_")
+        if len(pts) == 2 and len(hk) >= 3 and len(ak) >= 3:
+            h_ok = (hk == pts[0]) or (min(len(hk), len(pts[0])) >= 4 and (hk in pts[0] or pts[0] in hk))
+            a_ok = (ak == pts[1]) or (min(len(ak), len(pts[1])) >= 4 and (ak in pts[1] or pts[1] in ak))
+            if h_ok and a_ok:
+                return v
+    return {}

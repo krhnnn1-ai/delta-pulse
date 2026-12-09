@@ -290,7 +290,7 @@ def run_pipeline():
                 continue
 
             oa_key_m = f"{qe.norm_team_key(h_name)}_{qe.norm_team_key(a_name)}"
-            oa_m = oa_map.get(oa_key_m)
+            oa_m = qe.match_in_odds_map(h_name, a_name, oa_map)
             if oa_m and status_v7 == "PRE" and -5 <= mins_to_ko <= 1440:
                 snap_type = "CLOSING" if mins_to_ko <= 20 else ("OPENING" if mins_to_ko >= 360 else "INTRADAY")
                 snap_rows.append({
