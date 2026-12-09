@@ -197,6 +197,12 @@ def evaluate_match_v7(match_ctx: dict, odds_snap: dict, odd_mode: str = "IDDAA_1
         lam_h = max(0.38, min(2.85, base_half * math.exp(0.08 + mom_diff * 0.30) * form_tempo))
         lam_a = max(0.28, min(2.55, base_half * math.exp(-0.08 - mom_diff * 0.30) * form_tempo))
 
+    # İki takımın ortak form temposu (iki formda takım -> yüksek tempo, formsuz -> düşük tempo)
+    avg_mom = (h_mom + a_mom) / 2.0
+    form_tempo = math.exp(max(-0.10, min(0.12, ((avg_mom - 50.0) / 100.0) * 0.25)))
+    lam_h = max(0.45, min(2.85, lam_h * form_tempo))
+    lam_a = max(0.35, min(2.55, lam_a * form_tempo))
+
     tot_w, p_h, p_d, p_a, p_o25, p_btts, p_h_o15, p_a_o15 = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
     for gh in range(13):
         ph_g = poisson_pmf(gh, lam_h)
