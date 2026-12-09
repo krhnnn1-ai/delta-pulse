@@ -465,10 +465,10 @@ def _solve_lambda_from_o25(p_o25_pct: float) -> float:
 
 def _compute_side_picks(p: dict, sn: dict, m: dict) -> tuple:
     """
-    Saf M6.4.10 Eleme Kuralı:
-    1) Gerçek büro oranı olmayan (dec <= 1.05) hiçbir pazar listeye girmez.
-    2) İddaa eşiği (1.30 - 2.45) dışında kalan oranlar elenir.
-    3) Kalan gerçek oranlı pazarlar en yüksek olasılığa göre sıralanıp Yan Karar ve Alt. Pazar olarak verilir.
+    Gerçek Büro Oranı + İddaa 1.30-2.45 Bandı Yan Karar Motoru:
+    - Oranı olmayan (dec <= 1.05) hiçbir pazar girmez.
+    - İddaa çevrimi quant_engine ile birebir (eu * 0.92).
+    - 3-yönlü MS1/MS2 için alt olasılık %42, 2-yönlü Gol/KG için %48.
     """
     if not sn:
         return None, None
@@ -482,30 +482,36 @@ def _compute_side_picks(p: dict, sn: dict, m: dict) -> tuple:
     nv_u25 = max(0.0, 100.0 - nv_o25) if nv_o25 > 0 else 0.0
     nv_btts_no = max(0.0, 100.0 - nv_btts) if nv_btts > 0 else 0.0
 
+    dec_o25 = float(sn.get("dec_o25") or 0.0)
+    dec_u25 = float(sn.get("dec_u25") or 0.0)
+    if dec_u25 <= 1.05 and dec_o25 > 1.05 and nv_u25 > 10.0:
+        dec_u25 = round(max(1.06, (100.0 / nv_u25) / 1.052), 2)
+
+    dec_btts_y = float(sn.get("dec_btts_yes") or 0.0)
+    dec_btts_n = float(sn.get("dec_btts_no") or 0.0)
+    if dec_btts_n <= 1.05 and dec_btts_y > 1.05 and nv_btts_no > 10.0:
+        dec_btts_n = round(max(1.06, (100.0 / nv_btts_no) / 1.052), 2)
+
     h_lbl = str(m.get("home_team") or "Ev")
     a_lbl = str(m.get("away_team") or "Dep")
 
     raw_cands = [
-        ("HOME_WIN", "SIDE", f"MS 1 ({h_lbl})", nv_h, float(sn.get("dec_home") or 0.0)),
-        ("DRAW", "SIDE", "Beraberlik (X)", nv_d, float(sn.get("dec_draw") or 0.0)),
-        ("AWAY_WIN", "SIDE", f"MS 2 ({a_lbl})", nv_a, float(sn.get("dec_away") or 0.0)),
-        ("FT_O25", "GOAL", "Maç 2.5 Gol Üst", nv_o25, float(sn.get("dec_o25") or 0.0)),
-        ("FT_U25", "GOAL", "Maç 2.5 Gol Alt", nv_u25, float(sn.get("dec_u25") or 0.0)),
-        ("BTTS_YES", "BTTS", "Karşılıklı Gol Var", nv_btts, float(sn.get("dec_btts_yes") or 0.0)),
-        ("BTTS_NO", "BTTS", "Karşılıklı Gol Yok", nv_btts_no, float(sn.get("dec_btts_no") or 0.0)),
+        ("HOME_WIN", "SIDE", f"MS 1 ({h_lbl})", nv_h, float(sn.get("dec_home") or 0.0), 42.0),
+        ("AWAY_WIN", "SIDE", f"MS 2 ({a_lbl})", nv_a, float(sn.get("dec_away") or 0.0), 42.0),
+        ("FT_O25", "GOAL", "Maç 2.5 Gol Üst", nv_o25, dec_o25, 48.0),
+        ("FT_U25", "GOAL", "Maç 2.5 Gol Alt", nv_u25, dec_u25, 48.0),
+        ("BTTS_YES", "BTTS", "Karşılıklı Gol Var", nv_btts, dec_btts_y, 48.0),
+        ("BTTS_NO", "BTTS", "Karşılıklı Gol Yok", nv_btts_no, dec_btts_n, 48.0),
     ]
 
     main_mc = str(p.get("market_code") or "PASS").upper()
     filtered = []
-    for code, fam, label, prob, dec_odd in raw_cands:
-        # Gerçek büro oranı yoksa ele
-        if dec_odd <= 1.05 or prob < 50.0:
+    for code, fam, label, prob, dec_odd, min_p in raw_cands:
+        if dec_odd <= 1.05 or prob < min_p:
             continue
-        # Ana kararla aynı pazarsa ele
         if main_mc != "PASS" and code == main_mc:
             continue
-        tr_odd = round(max(1.05, dec_odd * 0.875), 2)
-        # Oran eşiği (1.30 - 2.45) dışındaysa ele
+        tr_odd = round(max(1.05, dec_odd * 0.92), 2)
         if tr_odd < 1.30 or tr_odd > 2.45:
             continue
         filtered.append({
@@ -521,7 +527,6 @@ def _compute_side_picks(p: dict, sn: dict, m: dict) -> tuple:
     if not filtered:
         return None, None
 
-    # Kalanları en yüksek olasılığa göre sırala
     filtered.sort(key=lambda x: (x["prob"], x["odd"]), reverse=True)
     primary = filtered[0]
     alt = next((x for x in filtered[1:] if x["fam"] != primary["fam"]), filtered[1] if len(filtered) > 1 else None)
