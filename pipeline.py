@@ -67,7 +67,7 @@ def fetch_espn_events(league_tuple):
     slug, lig_name = league_tuple
     now_utc = datetime.now(timezone.utc)
     d_range = f"{(now_utc - timedelta(days=1)).strftime('%Y%m%d')}-{(now_utc + timedelta(days=1)).strftime('%Y%m%d')}"
-    url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard?dates={d_range}"
+    url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard"
     try:
         r = SESSION.get(url, timeout=6.0)
         if r.status_code == 200:
