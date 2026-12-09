@@ -208,6 +208,7 @@ def run_pipeline():
     with ThreadPoolExecutor(max_workers=10) as ex:
         sb_res = list(ex.map(fetch_espn_events, ACTIVE_LEAGUES))
 
+    print(f"📡 ESPN toplam ham maç: {sum(len(x[2]) for x in sb_res)}")
     seen_ids = set()
     for slug, lig_name, events in sb_res:
         for ev in events:
@@ -231,10 +232,15 @@ def run_pipeline():
             h_name = str((hc.get("team") or {}).get("shortDisplayName") or (hc.get("team") or {}).get("name") or "Home")
             a_name = str((ac.get("team") or {}).get("shortDisplayName") or (ac.get("team") or {}).get("name") or "Away")
 
-            ko_raw = str(ev.get("date") or "").replace("Z", "+00:00")
+            ko_raw = str(ev.get("date") or "").strip()
+            if len(ko_raw) == 17 and ko_raw.endswith("Z"):
+                ko_raw = ko_raw[:-1] + ":00+00:00"
+            else:
+                ko_raw = ko_raw.replace("Z", "+00:00")
             try:
                 ko_dt = datetime.fromisoformat(ko_raw).astimezone(timezone.utc)
-            except Exception:
+            except Exception as e:
+                print(f"⚠️ Tarih parse hatası [{ev_id}]: {ko_raw} -> {e}")
                 continue
             mins_to_ko = (ko_dt - now_utc).total_seconds() / 60.0
 
