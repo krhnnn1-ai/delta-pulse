@@ -464,12 +464,6 @@ def _solve_lambda_from_o25(p_o25_pct: float) -> float:
 
 
 def _compute_side_picks(p: dict, sn: dict, m: dict) -> tuple:
-    """
-    Gerçek Büro Oranı + İddaa 1.30-2.45 Bandı Yan Karar Motoru:
-    - Oranı olmayan (dec <= 1.05) hiçbir pazar girmez.
-    - İddaa çevrimi quant_engine ile birebir (eu * 0.92).
-    - 3-yönlü MS1/MS2 için alt olasılık %42, 2-yönlü Gol/KG için %48.
-    """
     if not sn:
         return None, None
 
@@ -481,6 +475,14 @@ def _compute_side_picks(p: dict, sn: dict, m: dict) -> tuple:
 
     nv_u25 = max(0.0, 100.0 - nv_o25) if nv_o25 > 0 else 0.0
     nv_btts_no = max(0.0, 100.0 - nv_btts) if nv_btts > 0 else 0.0
+    nv_1x = round(nv_h + nv_d, 1) if (nv_h > 0 and nv_d > 0) else 0.0
+    nv_x2 = round(nv_a + nv_d, 1) if (nv_a > 0 and nv_d > 0) else 0.0
+
+    dec_h = float(sn.get("dec_home") or 0.0)
+    dec_d = float(sn.get("dec_draw") or 0.0)
+    dec_a = float(sn.get("dec_away") or 0.0)
+    dec_1x = round(1.0 / ((1.0 / dec_h) + (1.0 / dec_d)), 2) if (dec_h > 1.05 and dec_d > 1.05) else 0.0
+    dec_x2 = round(1.0 / ((1.0 / dec_a) + (1.0 / dec_d)), 2) if (dec_a > 1.05 and dec_d > 1.05) else 0.0
 
     dec_o25 = float(sn.get("dec_o25") or 0.0)
     dec_u25 = float(sn.get("dec_u25") or 0.0)
@@ -496,8 +498,10 @@ def _compute_side_picks(p: dict, sn: dict, m: dict) -> tuple:
     a_lbl = str(m.get("away_team") or "Dep")
 
     raw_cands = [
-        ("HOME_WIN", "SIDE", f"MS 1 ({h_lbl})", nv_h, float(sn.get("dec_home") or 0.0), 42.0),
-        ("AWAY_WIN", "SIDE", f"MS 2 ({a_lbl})", nv_a, float(sn.get("dec_away") or 0.0), 42.0),
+        ("DC_1X", "DC", f"1X Çifte Şans ({h_lbl})", nv_1x, dec_1x, 55.0),
+        ("DC_X2", "DC", f"X2 Çifte Şans ({a_lbl})", nv_x2, dec_x2, 55.0),
+        ("HOME_WIN", "SIDE", f"MS 1 ({h_lbl})", nv_h, dec_h, 35.0),
+        ("AWAY_WIN", "SIDE", f"MS 2 ({a_lbl})", nv_a, dec_a, 35.0),
         ("FT_O25", "GOAL", "Maç 2.5 Gol Üst", nv_o25, dec_o25, 48.0),
         ("FT_U25", "GOAL", "Maç 2.5 Gol Alt", nv_u25, dec_u25, 48.0),
         ("BTTS_YES", "BTTS", "Karşılıklı Gol Var", nv_btts, dec_btts_y, 48.0),
@@ -708,11 +712,11 @@ with tab1:
             sp_cls = "dp-tag-warn" if spread >= 5.5 else "dp-tag-ok"
             odds_boxes = (
                 f"<div class='dp-odds-grid'>"
-                f"<div class='dp-odd-box'><div class='dp-odd-lbl'>MS 1</div><div class='dp-odd-val'>@{sn.get('dec_home') or '—'}{_trend_arrow(sn_open.get('dec_home'), sn.get('dec_home'))}</div><div class='dp-odd-sub'>No-Vig %{sn.get('nv_home') or 0:.1f}</div></div>"
-                f"<div class='dp-odd-box'><div class='dp-odd-lbl'>BERABERLİK</div><div class='dp-odd-val'>@{sn.get('dec_draw') or '—'}{_trend_arrow(sn_open.get('dec_draw'), sn.get('dec_draw'))}</div><div class='dp-odd-sub'>No-Vig %{sn.get('nv_draw') or 0:.1f}</div></div>"
-                f"<div class='dp-odd-box'><div class='dp-odd-lbl'>MS 2</div><div class='dp-odd-val'>@{sn.get('dec_away') or '—'}{_trend_arrow(sn_open.get('dec_away'), sn.get('dec_away'))}</div><div class='dp-odd-sub'>No-Vig %{sn.get('nv_away') or 0:.1f}</div></div>"
-                f"<div class='dp-odd-box'><div class='dp-odd-lbl'>2.5 ÜST</div><div class='dp-odd-val'>@{sn.get('dec_o25') or '—'}{_trend_arrow(sn_open.get('dec_o25'), sn.get('dec_o25'))}</div><div class='dp-odd-sub'>No-Vig %{sn.get('nv_o25') or 0:.1f}</div></div>"
-                f"<div class='dp-odd-box'><div class='dp-odd-lbl'>KG VAR</div><div class='dp-odd-val'>@{sn.get('dec_btts_yes') or '—'}{_trend_arrow(sn_open.get('dec_btts_yes'), sn.get('dec_btts_yes'))}</div><div class='dp-odd-sub'>No-Vig %{sn.get('nv_btts') or 0:.1f}</div></div>"
+                f"<div class='dp-odd-box'><div class='dp-odd-lbl'>MS 1</div><div class='dp-odd-val'>@{f"{float(sn.get('dec_home')):.2f}" if sn.get('dec_home') else '—'}{_trend_arrow(sn_open.get('dec_home'), sn.get('dec_home'))}</div><div class='dp-odd-sub'>No-Vig %{sn.get('nv_home') or 0:.1f}</div></div>"
+                f"<div class='dp-odd-box'><div class='dp-odd-lbl'>BER. (X)</div><div class='dp-odd-val'>@{f"{float(sn.get('dec_draw')):.2f}" if sn.get('dec_draw') else '—'}{_trend_arrow(sn_open.get('dec_draw'), sn.get('dec_draw'))}</div><div class='dp-odd-sub'>No-Vig %{sn.get('nv_draw') or 0:.1f}</div></div>"
+                f"<div class='dp-odd-box'><div class='dp-odd-lbl'>MS 2</div><div class='dp-odd-val'>@{f"{float(sn.get('dec_away')):.2f}" if sn.get('dec_away') else '—'}{_trend_arrow(sn_open.get('dec_away'), sn.get('dec_away'))}</div><div class='dp-odd-sub'>No-Vig %{sn.get('nv_away') or 0:.1f}</div></div>"
+                f"<div class='dp-odd-box'><div class='dp-odd-lbl'>2.5 ÜST</div><div class='dp-odd-val'>@{f"{float(sn.get('dec_o25')):.2f}" if sn.get('dec_o25') else '—'}{_trend_arrow(sn_open.get('dec_o25'), sn.get('dec_o25'))}</div><div class='dp-odd-sub'>No-Vig %{sn.get('nv_o25') or 0:.1f}</div></div>"
+                f"<div class='dp-odd-box'><div class='dp-odd-lbl'>KG VAR</div><div class='dp-odd-val'>@{f"{float(sn.get('dec_btts_yes')):.2f}" if sn.get('dec_btts_yes') else '—'}{_trend_arrow(sn_open.get('dec_btts_yes'), sn.get('dec_btts_yes'))}</div><div class='dp-odd-sub'>No-Vig %{sn.get('nv_btts') or 0:.1f}</div></div>"
                 f"</div>"
             )
             meta_tags = (
