@@ -278,7 +278,7 @@ def evaluate_match_v7(match_ctx: dict, odds_snap: dict, odd_mode: str = "IDDAA_1
     min_tr = 1.42 if odd_mode == "IDDAA_142" else (1.26 if odd_mode == "GLOBAL" else 1.30)
 
     # 3) M6.4.10 DOĞAL TABAN FARKI (Edge-over-Base) + GERÇEK BÜRO ONAYI
-    BASELINES = {"HOME_WIN": 50.0, "AWAY_WIN": 50.0, "FT_O25": 52.0, "FT_U25": 48.0, "BTTS_YES": 52.0, "BTTS_NO": 48.0}
+    BASELINES = {"HOME_WIN": 50.0, "AWAY_WIN": 50.0, "FT_O25": 52.0, "FT_U25": 48.0, "BTTS_YES": 52.0, "BTTS_NO": 48.0, "DC_1X": 62.0, "DC_X2": 62.0}
     cands = []
     if compat != "HARD_CONFLICT":
         dec_btts_y = safe_float(oa.get("dec_btts_yes"), 0.0)
@@ -301,6 +301,22 @@ def evaluate_match_v7(match_ctx: dict, odds_snap: dict, odd_mode: str = "IDDAA_1
         if not side_trap and not side_disagree and dec_fav > 1.05 and fav_nv_b >= 54.0 and p_fav_b >= 53.0:
             mc_w = "HOME_WIN" if fav_is_h_b else "AWAY_WIN"
             cands.append((mc_w, f"{fav_team_b} Kazanır", p_fav_b, fav_nv_b, dec_fav, False))
+
+        dec_h_dc = safe_float(oa.get("dec_home"), 0.0)
+        dec_d_dc = safe_float(oa.get("dec_draw"), 0.0)
+        dec_a_dc = safe_float(oa.get("dec_away"), 0.0)
+        nv_d_dc = safe_float(oa.get("nv_draw"), max(0.0, round(100.0 - nv_h - nv_a, 1)) if (nv_h > 0 and nv_a > 0) else 0.0)
+        nv_1x = round(nv_h + nv_d_dc, 1) if (nv_h > 0 and nv_d_dc > 0) else 0.0
+        nv_x2 = round(nv_a + nv_d_dc, 1) if (nv_a > 0 and nv_d_dc > 0) else 0.0
+        dec_1x = round(1.0 / ((1.0 / dec_h_dc) + (1.0 / dec_d_dc)), 2) if (dec_h_dc > 1.05 and dec_d_dc > 1.05) else 0.0
+        dec_x2 = round(1.0 / ((1.0 / dec_a_dc) + (1.0 / dec_d_dc)), 2) if (dec_a_dc > 1.05 and dec_d_dc > 1.05) else 0.0
+        p_1x_pct = round(((p_h + p_d) / tot_w) * 100.0, 1) if tot_w > 0 else 0.0
+        p_x2_pct = round(((p_a + p_d) / tot_w) * 100.0, 1) if tot_w > 0 else 0.0
+
+        if not side_trap and dec_1x > 1.05 and nv_1x >= 63.0 and p_1x_pct >= 62.0:
+            cands.append(("DC_1X", f"1X Çifte Şans ({h_name})", p_1x_pct, nv_1x, dec_1x, False))
+        if not side_trap and dec_x2 > 1.05 and nv_x2 >= 63.0 and p_x2_pct >= 62.0:
+            cands.append(("DC_X2", f"X2 Çifte Şans ({a_name})", p_x2_pct, nv_x2, dec_x2, False))
 
     best = None
     for mc, lbl, p_mod, p_mkt, eu_o, is_prop in cands:
@@ -384,6 +400,8 @@ def evaluate_ft_outcome(market_code: str, ft_home: int, ft_away: int, tot_cor: i
     if mc == "BTTS_NO": return "WON" if (ft_home == 0 or ft_away == 0) else "LOST"
     if mc == "HOME_WIN": return "WON" if ft_home > ft_away else "LOST"
     if mc == "AWAY_WIN": return "WON" if ft_away > ft_home else "LOST"
+    if mc == "DC_1X": return "WON" if ft_home >= ft_away else "LOST"
+    if mc == "DC_X2": return "WON" if ft_away >= ft_home else "LOST"
     if mc == "HOME_TG_O15": return "WON" if ft_home >= 2 else "LOST"
     if mc == "AWAY_TG_O15": return "WON" if ft_away >= 2 else "LOST"
     if mc == "COR_O85": return ("WON" if tot_cor >= 9 else "LOST") if cor_valid else "VOID_NO_DATA"
