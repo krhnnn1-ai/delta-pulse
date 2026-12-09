@@ -465,8 +465,10 @@ def _solve_lambda_from_o25(p_o25_pct: float) -> float:
 
 def _compute_side_picks(p: dict, sn: dict, m: dict) -> tuple:
     """
-    Seçenek A (Hibrit): Ana Karar/CLV'yi bozmadan her maç için (NET PAS dahil)
-    en güçlü Yan Karar / Eğilim + alternatif yan pazar (1X/X2, 1.5Ü, Takım 1.5Ü, Korner, Kart) üretir.
+    Saf M6.4.10 Eleme Kuralı:
+    1) Gerçek büro oranı olmayan (dec <= 1.05) hiçbir pazar listeye girmez.
+    2) İddaa eşiği (1.30 - 2.45) dışında kalan oranlar elenir.
+    3) Kalan gerçek oranlı pazarlar en yüksek olasılığa göre sıralanıp Yan Karar ve Alt. Pazar olarak verilir.
     """
     if not sn:
         return None, None
@@ -477,82 +479,54 @@ def _compute_side_picks(p: dict, sn: dict, m: dict) -> tuple:
     nv_o25 = float(sn.get("nv_o25") or 0.0)
     nv_btts = float(sn.get("nv_btts") or 0.0)
 
-    if (nv_h + nv_d + nv_a) < 50:
-        return None, None
-
     nv_u25 = max(0.0, 100.0 - nv_o25) if nv_o25 > 0 else 0.0
     nv_btts_no = max(0.0, 100.0 - nv_btts) if nv_btts > 0 else 0.0
-    nv_1x = nv_h + nv_d
-    nv_x2 = nv_a + nv_d
-
-    lam_tot = _solve_lambda_from_o25(nv_o25 if nv_o25 > 0 else 48.0)
-    denom = max(1.0, nv_h + nv_a)
-    h_share = max(0.22, min(0.78, 0.5 + (nv_h - nv_a) / (denom * 2.1)))
-    lam_h = lam_tot * h_share
-    lam_a = lam_tot * (1.0 - h_share)
-
-    p_o15 = _poisson_ge(lam_tot, 2) * 100.0
-    p_h15 = _poisson_ge(lam_h, 2) * 100.0
-    p_a15 = _poisson_ge(lam_a, 2) * 100.0
-
-    # Korner & Kart eğilimleri (senaryo + tempo bazlı)
-    p_cor85 = min(76.0, max(45.0, 50.0 + (lam_tot - 2.35) * 14.0 + abs(nv_h - nv_a) * 0.12))
-    closeness = max(0.0, 35.0 - abs(nv_h - nv_a))
-    p_card35 = min(74.0, max(46.0, 52.0 + closeness * 0.45))
-
-    def _tr_odd(prob_pct: float, dec_odd=None) -> float:
-        if dec_odd and float(dec_odd) > 1.05:
-            return round(max(1.05, float(dec_odd) * 0.875), 2)
-        if prob_pct <= 5.0:
-            return 9.99
-        return round(max(1.06, (100.0 / prob_pct) * 0.875), 2)
 
     h_lbl = str(m.get("home_team") or "Ev")
     a_lbl = str(m.get("away_team") or "Dep")
 
-    candidates = [
-        {"code": "DC_1X", "label": f"1X Çifte Şans ({h_lbl})", "prob": nv_1x, "odd": _tr_odd(nv_1x)},
-        {"code": "DC_X2", "label": f"X2 Çifte Şans ({a_lbl})", "prob": nv_x2, "odd": _tr_odd(nv_x2)},
-        {"code": "O15", "label": "Maç 1.5 Gol Üst", "prob": p_o15, "odd": _tr_odd(p_o15)},
-        {"code": "H_O15", "label": f"{h_lbl} 1.5 Gol Üst", "prob": p_h15, "odd": _tr_odd(p_h15)},
-        {"code": "A_O15", "label": f"{a_lbl} 1.5 Gol Üst", "prob": p_a15, "odd": _tr_odd(p_a15)},
-        {"code": "MS1", "label": f"MS 1 ({h_lbl})", "prob": nv_h, "odd": _tr_odd(nv_h, sn.get("dec_home"))},
-        {"code": "MS2", "label": f"MS 2 ({a_lbl})", "prob": nv_a, "odd": _tr_odd(nv_a, sn.get("dec_away"))},
-        {"code": "O25", "label": "Maç 2.5 Gol Üst", "prob": nv_o25, "odd": _tr_odd(nv_o25, sn.get("dec_o25"))},
-        {"code": "U25", "label": "Maç 2.5 Gol Alt", "prob": nv_u25, "odd": _tr_odd(nv_u25)},
-        {"code": "BTTS_Y", "label": "KG Var", "prob": nv_btts, "odd": _tr_odd(nv_btts, sn.get("dec_btts_yes"))},
-        {"code": "BTTS_N", "label": "KG Yok", "prob": nv_btts_no, "odd": _tr_odd(nv_btts_no)},
-        {"code": "COR85", "label": "8.5 Korner Üst", "prob": p_cor85, "odd": _tr_odd(p_cor85)},
-        {"code": "CARD35", "label": "3.5 Kart Üst", "prob": p_card35, "odd": _tr_odd(p_card35)},
+    raw_cands = [
+        ("HOME_WIN", "SIDE", f"MS 1 ({h_lbl})", nv_h, float(sn.get("dec_home") or 0.0)),
+        ("DRAW", "SIDE", "Beraberlik (X)", nv_d, float(sn.get("dec_draw") or 0.0)),
+        ("AWAY_WIN", "SIDE", f"MS 2 ({a_lbl})", nv_a, float(sn.get("dec_away") or 0.0)),
+        ("FT_O25", "GOAL", "Maç 2.5 Gol Üst", nv_o25, float(sn.get("dec_o25") or 0.0)),
+        ("FT_U25", "GOAL", "Maç 2.5 Gol Alt", nv_u25, float(sn.get("dec_u25") or 0.0)),
+        ("BTTS_YES", "BTTS", "Karşılıklı Gol Var", nv_btts, float(sn.get("dec_btts_yes") or 0.0)),
+        ("BTTS_NO", "BTTS", "Karşılıklı Gol Yok", nv_btts_no, float(sn.get("dec_btts_no") or 0.0)),
     ]
 
-    # Ana karar seçiliyse aynı pazarı yan karardan çıkar
     main_mc = str(p.get("market_code") or "PASS").upper()
-    main_lbl = str(p.get("selection_label") or "").lower()
     filtered = []
-    for c in candidates:
-        if c["prob"] < 54.0:
+    for code, fam, label, prob, dec_odd in raw_cands:
+        # Gerçek büro oranı yoksa ele
+        if dec_odd <= 1.05 or prob < 50.0:
             continue
-        if main_mc != "PASS":
-            if c["code"] == main_mc:
-                continue
-            if ("2.5 gol alt" in main_lbl and c["code"] == "U25") or ("2.5 gol üst" in main_lbl and c["code"] == "O25"):
-                continue
-            if ("kg var" in main_lbl and c["code"] == "BTTS_Y") or ("kazanır" in main_lbl and c["code"] in ("MS1", "MS2")):
-                continue
-        # İddaa bandı bonusu (1.25 - 2.35 arası öncelikli)
-        odd_bonus = 6.0 if 1.25 <= c["odd"] <= 2.35 else (-4.0 if c["odd"] < 1.15 else 0.0)
-        c["score"] = c["prob"] + odd_bonus
-        filtered.append(c)
+        # Ana kararla aynı pazarsa ele
+        if main_mc != "PASS" and code == main_mc:
+            continue
+        tr_odd = round(max(1.05, dec_odd * 0.875), 2)
+        # Oran eşiği (1.30 - 2.45) dışındaysa ele
+        if tr_odd < 1.30 or tr_odd > 2.45:
+            continue
+        filtered.append({
+            "code": code,
+            "fam": fam,
+            "label": label,
+            "prob": prob,
+            "odd": tr_odd,
+            "eu_odd": round(dec_odd, 2),
+            "why": f"Avr:@{dec_odd:.2f}",
+        })
 
     if not filtered:
         return None, None
 
-    filtered.sort(key=lambda x: x["score"], reverse=True)
+    # Kalanları en yüksek olasılığa göre sırala
+    filtered.sort(key=lambda x: (x["prob"], x["odd"]), reverse=True)
     primary = filtered[0]
-    # Alternatif olarak farklı bir aile (ör. korner/kart/1.5Ü) seç
-    alt = next((x for x in filtered[1:] if x["code"] != primary["code"]), None)
+    alt = next((x for x in filtered[1:] if x["fam"] != primary["fam"]), filtered[1] if len(filtered) > 1 else None)
     return primary, alt
+
 
 
 def _explain_decision(p: dict, snap: dict) -> str:
@@ -757,14 +731,14 @@ with tab1:
         if side_main:
             side_title = "🔸 PAS Eğilimi (En Yakın):" if is_pass else "🔸 Yan Karar:"
             alt_html = (
-                f"<span class='dp-side-alt'>Alt. Pazar: <b>{html.escape(side_alt['label'])}</b> (%{side_alt['prob']:.0f} • ~@{side_alt['odd']:.2f})</span>"
+                f"<span class='dp-side-alt'>Alt. Pazar: <b>{html.escape(side_alt['label'])}</b> (%{side_alt['prob']:.0f} • @{side_alt['odd']:.2f})</span>"
                 if side_alt else ""
             )
             side_html = (
                 f"<div class='dp-side-row'>"
                 f"<span><span class='dp-side-badge'>{side_title}</span> "
                 f"<b>{html.escape(side_main['label'])}</b> "
-                f"(<b>%{side_main['prob']:.0f}</b> • 🇹🇷 ~@{side_main['odd']:.2f})</span>"
+                f"(<b>%{side_main['prob']:.0f}</b> • 🇹🇷 @{side_main['odd']:.2f})</span>"
                 f"{alt_html}</div>"
             )
         else:
