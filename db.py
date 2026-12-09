@@ -60,7 +60,6 @@ class SupabaseV7Client:
     def _headers(self, prefer: str = "") -> dict:
         h = {
             "apikey": self.key,
-            "Authorization": f"Bearer {self.key}",
             "Content-Type": "application/json",
             "Accept": "application/json",
         }
