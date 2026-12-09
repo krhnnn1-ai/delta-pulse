@@ -1,0 +1,30 @@
+name: Delta Pulse V7 Quant Pipeline
+
+on:
+  schedule:
+    # Her 15 dakikada bir otomatik çalışır (oranlar, kapanış CLV ve FT sonuçlandırma)
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  run-v7-pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Run V7 Data & CLV Pipeline
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          THE_ODDS_API_KEY: ${{ secrets.THE_ODDS_API_KEY }}
+        run: python pipeline.py
