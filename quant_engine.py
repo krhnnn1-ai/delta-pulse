@@ -159,9 +159,10 @@ def true_form_momentum(form_str: str) -> int:
 
 def evaluate_match_v7(match_ctx: dict, odds_snap: dict, odd_mode: str = "IDDAA_130") -> dict:
     """
-    V7 Saf Quant Değerlendirme Fonksiyonu:
-    Girdi: match_ctx (lig, takımlar, form/mom, kadro durumu), odds_snap (4-kıta No-Vig + decimal oranlar)
-    Çıktı: v7_picks tablosuna doğrudan yazılacak yapılandırılmış karar sözlüğü.
+    V7.5 Saf Quant Değerlendirme (M6.4.10 Bağımsız Birim-B x 4-Kıta Birim-A Onay Motoru):
+    - Birim-B (Saha Fiziği): Büro oranlarından %100 BAĞIMSIZ Dixon-Coles 13x13 matrisi üretir.
+    - Birim-A (4-Kıta Büro): Sharp piyasa senaryosu + kıta makası tuzak kalkanı.
+    - Karar: Doğal taban farkı (Edge-over-Base) + A×B mutabakatı + gerçek büro oranı (CLV uyumlu).
     """
     slug = str(match_ctx.get("league_slug") or "eng.1")
     h_name = str(match_ctx.get("home_team") or "Home")
@@ -178,20 +179,28 @@ def evaluate_match_v7(match_ctx: dict, odds_snap: dict, odd_mode: str = "IDDAA_1
     nv_o25 = safe_float(oa.get("nv_o25"), 0.0)
     nv_btts = safe_float(oa.get("nv_btts"), 0.0)
 
-    # 1) Birim-B (Saha Fiziği & Dixon-Coles 13x13)
+    # 1) BİRİM-B: %100 BAĞIMSIZ SAHA FİZİĞİ (Büro oranı / nv_o25 KESİNLİKLE girmez)
     lig_avg = LEAGUE_GOAL_AVG.get(slug, 2.55)
     rho = LEAGUE_DC_RHO.get(slug, -0.09)
-    mom_diff = (h_mom - a_mom) / 100.0
     base_half = lig_avg / 2.0
-    # Piyasa 2.5Ü sinyali varsa saha gol temposunu hafifçe lig bazıyla harmanla
-    tempo_mult = 1.0 + max(-0.12, min(0.12, (nv_o25 - 52.0) * 0.004)) if nv_o25 > 10.0 else 1.0
-    lam_h = max(0.45, min(2.75, base_half * math.exp(0.08 + mom_diff * 0.24) * tempo_mult))
-    lam_a = max(0.35, min(2.45, base_half * math.exp(-0.08 - mom_diff * 0.24) * tempo_mult))
+    mom_diff = (h_mom - a_mom) / 100.0
+    # Her iki takım da yüksek formdaysa hücum temposu doğal olarak yükselir
+    form_tempo = 1.0 + max(-0.10, min(0.10, ((h_mom + a_mom) - 100.0) * 0.0022))
+
+    # Opsiyonel EWMA saha verileri gelirse doğrudan kullan, yoksa saf lig+form fiziği
+    h_xg_in = safe_float(match_ctx.get("h_xg"), 0.0)
+    a_xg_in = safe_float(match_ctx.get("a_xg"), 0.0)
+    if h_xg_in > 0.25 and a_xg_in > 0.25:
+        lam_h = max(0.38, min(2.85, (base_half * 0.45 + h_xg_in * 0.55) * math.exp(0.07 + mom_diff * 0.18)))
+        lam_a = max(0.28, min(2.55, (base_half * 0.45 + a_xg_in * 0.55) * math.exp(-0.07 - mom_diff * 0.18)))
+    else:
+        lam_h = max(0.38, min(2.85, base_half * math.exp(0.08 + mom_diff * 0.30) * form_tempo))
+        lam_a = max(0.28, min(2.55, base_half * math.exp(-0.08 - mom_diff * 0.30) * form_tempo))
 
     tot_w, p_h, p_d, p_a, p_o25, p_btts, p_h_o15, p_a_o15 = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
-    for gh in range(12):
+    for gh in range(13):
         ph_g = poisson_pmf(gh, lam_h)
-        for ga in range(12):
+        for ga in range(13):
             w = ph_g * poisson_pmf(ga, lam_a) * dixon_coles_tau(gh, ga, lam_h, lam_a, rho=rho)
             tot_w += w
             if gh > ga: p_h += w
@@ -208,80 +217,103 @@ def evaluate_match_v7(match_ctx: dict, odds_snap: dict, odd_mode: str = "IDDAA_1
     p_o25_pct = round((p_o25 / norm) * 100.0, 1)
     p_u25_pct = round(100.0 - p_o25_pct, 1)
     p_btts_pct = round((p_btts / norm) * 100.0, 1)
+    p_btts_no_pct = round(100.0 - p_btts_pct, 1)
 
-    # 2) Birim-A (4-Kıta Büro Senaryosu) vs Birim-B (Saha Senaryosu)
+    # 2) BİRİM-A (4-Kıta Büro Senaryosu) vs BİRİM-B (Bağımsız Saha Senaryosu)
     side_trap = bool(bm_cnt >= 4 and reg_spread >= 5.5)
-    fav_is_h = (nv_h >= nv_a) if (nv_h > 0 and nv_a > 0) else (p_h_pct >= p_a_pct)
-    fav_nv = nv_h if fav_is_h else nv_a
-    fav_team = h_name if fav_is_h else a_name
+    fav_is_h_a = (nv_h >= nv_a) if (nv_h > 0 and nv_a > 0) else (p_h_pct >= p_a_pct)
+    fav_is_h_b = (p_h_pct >= p_a_pct)
+    fav_nv = nv_h if fav_is_h_a else nv_a
 
     if not side_trap and fav_nv >= 58.0 and nv_o25 >= 56.0:
         unit_a = "3_1_FAV_OPEN"
-    elif not side_trap and fav_nv >= 56.0:
+    elif not side_trap and fav_nv >= 55.5:
         unit_a = "2_0_FAV_DOM"
-    elif nv_o25 >= 54.0 or nv_btts >= 56.0:
+    elif nv_o25 >= 53.5 or nv_btts >= 56.0:
         unit_a = "2_1_BTTS_OVER"
-    elif 0.0 < nv_o25 <= 45.0:
+    elif 0.0 < nv_o25 <= 45.5:
         unit_a = "1_0_TACTICAL_UNDER"
     else:
         unit_a = "BALANCED"
 
-    fav_lam = lam_h if fav_is_h else lam_a
-    if fav_lam >= 1.80 and (lam_h + lam_a) >= 2.95:
+    fav_lam_b = lam_h if fav_is_h_b else lam_a
+    dog_lam_b = lam_a if fav_is_h_b else lam_h
+    tot_lam_b = lam_h + lam_a
+    p_fav_b = p_h_pct if fav_is_h_b else p_a_pct
+
+    if fav_lam_b >= 1.80 and tot_lam_b >= 2.95 and p_o25_pct >= 56.0:
         unit_b = "3_1_FAV_OPEN"
-    elif fav_lam >= 1.60 and abs(lam_h - lam_a) >= 0.48:
+    elif fav_lam_b >= 1.60 and (fav_lam_b - dog_lam_b) >= 0.48 and p_fav_b >= 51.0:
         unit_b = "2_0_FAV_DOM"
-    elif p_btts_pct >= 56.0 or p_o25_pct >= 56.0:
+    elif (dog_lam_b >= 1.10 and fav_lam_b >= 1.25 and p_btts_pct >= 55.0) or (tot_lam_b >= 2.82 and p_o25_pct >= 55.0):
         unit_b = "2_1_BTTS_OVER"
-    elif (lam_h + lam_a) <= 2.35:
+    elif tot_lam_b <= 2.38 and p_u25_pct >= 54.0:
         unit_b = "1_0_TACTICAL_UNDER"
     else:
         unit_b = "BALANCED"
+
+    # Birim-A ile Birim-B favori yönü ters düşerse taraf çatışması
+    side_disagree = bool((nv_h > 0 and nv_a > 0) and (fav_is_h_a != fav_is_h_b) and abs(p_h_pct - p_a_pct) >= 8.0 and abs(nv_h - nv_a) >= 8.0)
 
     if side_trap:
         compat = "HARD_CONFLICT"
     elif unit_a == unit_b and unit_a != "BALANCED":
         compat = "EXACT_CONSENSUS"
-    elif {unit_a, unit_b} in ({"2_1_BTTS_OVER", "3_1_FAV_OPEN"}, {"2_0_FAV_DOM", "3_1_FAV_OPEN"}):
+    elif {unit_a, unit_b} in ({"2_1_BTTS_OVER", "3_1_FAV_OPEN"}, {"2_0_FAV_DOM", "3_1_FAV_OPEN"}, {"2_0_FAV_DOM", "2_1_BTTS_OVER"}, {"2_0_FAV_DOM", "1_0_TACTICAL_UNDER"}):
         compat = "COMPATIBLE_BRIDGE"
     elif "1_0_TACTICAL_UNDER" in (unit_a, unit_b) and any(x in (unit_a, unit_b) for x in ("2_1_BTTS_OVER", "3_1_FAV_OPEN")):
         compat = "HARD_CONFLICT"
     elif unit_a == "BALANCED" and unit_b == "BALANCED":
         compat = "NEUTRAL_IDLE"
     else:
-        compat = "BOOK_LEAD" if unit_a != "BALANCED" else "FIELD_LEAD"
+        compat = "FIELD_LEAD" if unit_b != "BALANCED" else "BOOK_LEAD"
 
     dq_grade = "A" if (is_off and bm_cnt >= 4) else ("B" if bm_cnt >= 3 else "C")
     min_tr = 1.42 if odd_mode == "IDDAA_142" else (1.26 if odd_mode == "GLOBAL" else 1.30)
 
-    # 3) Aday Havuzu ve Seçim (Gerçek Büro Oranı Zorunlu!)
+    # 3) M6.4.10 DOĞAL TABAN FARKI (Edge-over-Base) + GERÇEK BÜRO ONAYI
+    BASELINES = {"HOME_WIN": 50.0, "AWAY_WIN": 50.0, "FT_O25": 52.0, "FT_U25": 48.0, "BTTS_YES": 52.0, "BTTS_NO": 48.0}
     cands = []
     if compat != "HARD_CONFLICT":
         dec_btts_y = safe_float(oa.get("dec_btts_yes"), 0.0)
+        dec_btts_n = safe_float(oa.get("dec_btts_no"), 0.0)
         dec_o25 = safe_float(oa.get("dec_o25"), 0.0)
         dec_u25 = safe_float(oa.get("dec_u25"), 0.0)
-        dec_fav = safe_float(oa.get("dec_home" if fav_is_h else "dec_away"), 0.0)
+        dec_fav = safe_float(oa.get("dec_home" if fav_is_h_b else "dec_away"), 0.0)
+        fav_nv_b = nv_h if fav_is_h_b else nv_a
+        fav_team_b = h_name if fav_is_h_b else a_name
+        is_blowout = bool(fav_nv >= 68.0 or (fav_lam_b - dog_lam_b) >= 0.95)
 
-        if dec_btts_y > 1.05 and nv_btts >= 55.5 and p_btts_pct >= 57.0 and fav_nv < 68.0:
+        if dec_btts_y > 1.05 and nv_btts >= 55.0 and p_btts_pct >= 56.0 and not is_blowout:
             cands.append(("BTTS_YES", "Karşılıklı Gol Var", p_btts_pct, nv_btts, dec_btts_y, False))
-        if dec_o25 > 1.05 and nv_o25 >= 54.0 and p_o25_pct >= 56.0:
+        if True and dec_btts_n > 1.05 and 0.0 < nv_btts <= 45.0 and p_btts_no_pct >= 55.0:
+            cands.append(("BTTS_NO", "Karşılıklı Gol Yok", p_btts_no_pct, round(100.0 - nv_btts, 1), dec_btts_n, False))
+        if dec_o25 > 1.05 and nv_o25 >= 53.5 and p_o25_pct >= 55.0:
             cands.append(("FT_O25", "Maç 2.5 Gol Üst", p_o25_pct, nv_o25, dec_o25, False))
-        if dec_u25 > 1.05 and 0.0 < nv_o25 <= 45.0 and p_u25_pct >= 57.0:
+        if dec_u25 > 1.05 and 0.0 < nv_o25 <= 45.5 and p_u25_pct >= 56.0:
             cands.append(("FT_U25", "Maç 2.5 Gol Alt", p_u25_pct, round(100.0 - nv_o25, 1), dec_u25, False))
-        if not side_trap and dec_fav > 1.05 and fav_nv >= 56.0 and (p_h_pct if fav_is_h else p_a_pct) >= 54.0:
-            mc_w = "HOME_WIN" if fav_is_h else "AWAY_WIN"
-            cands.append((mc_w, f"{fav_team} Kazanır", p_h_pct if fav_is_h else p_a_pct, fav_nv, dec_fav, False))
+        if not side_trap and not side_disagree and dec_fav > 1.05 and fav_nv_b >= 54.0 and p_fav_b >= 53.0:
+            mc_w = "HOME_WIN" if fav_is_h_b else "AWAY_WIN"
+            cands.append((mc_w, f"{fav_team_b} Kazanır", p_fav_b, fav_nv_b, dec_fav, False))
 
     best = None
     for mc, lbl, p_mod, p_mkt, eu_o, is_prop in cands:
+        # Saha ile Büro arasında >18 puan uçurum varsa kör mutabakat yapma
+        if abs(p_mod - p_mkt) > 18.0:
+            continue
         tr_o = estimate_iddaa_odd(eu_o, is_prop=is_prop)
         chk_o = eu_o if odd_mode == "GLOBAL" else tr_o
         if chk_o < min_tr or chk_o > 2.45:
             continue
-        p_fin = round(p_mod * 0.46 + p_mkt * 0.54, 1)
-        if p_fin < 60.0:
+        # Saha öncelikli harman: Mutabakat veya Saha Öncü ise %52 Saha + %48 Büro
+        w_saha = 0.52 if compat in ("EXACT_CONSENSUS", "COMPATIBLE_BRIDGE", "FIELD_LEAD") else 0.46
+        p_fin = round(p_mod * w_saha + p_mkt * (1.0 - w_saha), 1)
+        if p_fin < 59.0:
             continue
-        score = p_fin + (3.0 if compat == "EXACT_CONSENSUS" else (1.5 if compat == "COMPATIBLE_BRIDGE" else 0.0))
+        edge_over_base = p_fin - BASELINES.get(mc, 50.0)
+        ev_bonus = max(-3.0, min(5.0, ((p_fin / 100.0) * eu_o - 1.0) * 40.0))
+        compat_bonus = 3.5 if compat == "EXACT_CONSENSUS" else (2.0 if compat == "COMPATIBLE_BRIDGE" else (1.0 if compat == "FIELD_LEAD" else 0.0))
+        score = edge_over_base * 1.15 + compat_bonus + ev_bonus
         if best is None or score > best[0]:
             best = (score, mc, lbl, p_mod, p_mkt, p_fin, eu_o, tr_o)
 
@@ -307,7 +339,7 @@ def evaluate_match_v7(match_ctx: dict, odds_snap: dict, odd_mode: str = "IDDAA_1
         }
 
     _, mc, lbl, p_mod, p_mkt, p_fin, eu_o, tr_o = best
-    is_ak = bool(p_fin >= 68.0 and dq_grade in ("A", "B") and bm_cnt >= 4 and compat in ("EXACT_CONSENSUS", "COMPATIBLE_BRIDGE"))
+    is_ak = bool(p_fin >= 67.0 and dq_grade in ("A", "B") and bm_cnt >= 4 and compat in ("EXACT_CONSENSUS", "COMPATIBLE_BRIDGE"))
     kelly_pct = compute_quarter_kelly_pct(p_fin, eu_o)
 
     return {
@@ -328,6 +360,7 @@ def evaluate_match_v7(match_ctx: dict, odds_snap: dict, odd_mode: str = "IDDAA_1
         "compat_state": compat,
         "result": "PENDING",
     }
+
 
 
 def evaluate_ft_outcome(market_code: str, ft_home: int, ft_away: int, tot_cor: int = 0, tot_cards: int = 0, cor_valid: bool = False, cards_valid: bool = False):
