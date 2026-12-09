@@ -65,17 +65,25 @@ def _get_stat(comp_side: dict, keys: list) -> int:
 
 def fetch_espn_events(league_tuple):
     slug, lig_name = league_tuple
-    now_utc = datetime.now(timezone.utc)
-    d_range = f"{(now_utc - timedelta(days=1)).strftime('%Y%m%d')}-{(now_utc + timedelta(days=1)).strftime('%Y%m%d')}"
-    url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard"
-    try:
-        r = SESSION.get(url, timeout=6.0)
-        if r.status_code == 200:
-            return slug, lig_name, (r.json().get("events") or [])
-        print(f"⚠️ ESPN HTTP {r.status_code} [{slug}]")
-    except Exception as e:
-        print(f"⚠️ ESPN hata [{slug}]: {e}")
-    return slug, lig_name, []
+    base_url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard"
+    today_tr = (datetime.now(timezone.utc) + timedelta(hours=3)).strftime("%Y%m%d")
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    }
+    merged = {}
+    for url in (base_url, f"{base_url}?dates={today_tr}"):
+        try:
+            r = requests.get(url, headers=headers, timeout=10.0)
+            if r.status_code != 200:
+                print(f"⚠️ ESPN HTTP {r.status_code} [{slug}]")
+                continue
+            for ev in (r.json().get("events") or []):
+                eid = str(ev.get("id") or "")
+                if eid:
+                    merged[eid] = ev
+        except Exception as e:
+            print(f"⚠️ ESPN hata [{slug}]: {e}")
+    return slug, lig_name, list(merged.values())
 
 
 def fetch_odds_api_map(api_key: str) -> dict:
