@@ -53,7 +53,7 @@ ODDS_API_SPORTS = [
 ]
 
 SESSION = requests.Session()
-SESSION.headers.update({"User-Agent": "DeltaPulse-V7-Pipeline/1.0"})
+SESSION.headers.update({"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"})
 
 
 def _get_stat(comp_side: dict, keys: list) -> int:
@@ -72,6 +72,7 @@ def fetch_espn_events(league_tuple):
         r = SESSION.get(url, timeout=6.0)
         if r.status_code == 200:
             return slug, lig_name, (r.json().get("events") or [])
+        print(f"⚠️ ESPN HTTP {r.status_code} [{slug}]")
     except Exception as e:
         print(f"⚠️ ESPN hata [{slug}]: {e}")
     return slug, lig_name, []
