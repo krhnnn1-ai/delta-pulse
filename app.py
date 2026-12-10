@@ -6415,7 +6415,7 @@ else:
                 MEM.setdefault("skipped_settle", {}).pop(match_key, None)
                 MEM.setdefault("history_scores", {})[match_key] = {
                     "won": won, "ak": is_ak, "brier": brier_val, "mkt_brier": mkt_brier,
-                    "p_mkt": round(p_mkt_base, 3), "clv": clv_delta, "conf": conf,
+                    "p_mkt": round(float(p_mkt_base or 0.0), 3), "clv": clv_delta, "conf": conf,
                     "tr_odd": safe_float(rec.get("locked_tr_odd"), curr_tr_odd),
                     "eu_odd": safe_float(rec.get("locked_eu_odd"), curr_eu_odd),
                     "mkt": mkt_t, "ver": MODEL_VERSION, "updated_ts": round(now_epoch, 2)
