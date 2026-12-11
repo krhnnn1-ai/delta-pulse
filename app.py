@@ -4465,6 +4465,8 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
 
         if dq_grade == "C" and not unit_a["has_deep_books"]:
             cand_min_cal += 2
+        if str(slug or "").lower().strip() in ("uefa.champions","uefa.europa","uefa.europa.conf","conmebol.libertadores","tur.cup","esp.copa_del_rey","ger.dfb_pokal","ita.coppa_italia","eng.fa","eng.league_cup","fra.coupe_de_france","ned.cup","por.taca.portugal"):
+            cand_min_cal += 4
         if is_french_tight_lig and mkt_t in ("BTTS_YES", "O25") and (min_lam < 1.22 or xray.get("quarter_draw_lock")):
             cand_min_cal += 3
         if is_karavana_match and mkt_t in ("BTTS_YES", "O25"):
