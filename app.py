@@ -6599,12 +6599,31 @@ def build_full_spectrum_and_crossbook_html(m):
         )
 
     if xray:
-        sim_line = (
+        buro_line = (
             f"<div style='margin-top:6px;padding-top:6px;border-top:1px dashed #30363d;font-size:11px;color:#e6edf3;'>"
-            f"<b style='color:#f0b90b;'>🧬 M6.4.10 90 DK ÇİFT BİRİMLİ ORAN RÖNTGENİ:</b> "
+            f"<b style='color:#79c0ff;'>🌍 BÜRO HESABI (Birim-A):</b> "
             f"⏱️ <b>İY:</b> {xray.get('ht_sim','—')}  •  ⚽ <b>MS:</b> {xray.get('ft_sim','—')}  •  "
             f"🚩 <b>Korner:</b> {xray.get('cor_sim','—')}  •  🟨 <b>Kart:</b> {xray.get('card_sim','—')}</div>"
         )
+        _lh = safe_float(m4.get("l_h"), 0.0)
+        _la = safe_float(m4.get("l_a"), 0.0)
+        _iy_l = (_lh + _la) * 0.44
+        _iy_txt = f"0-0 Kısır (λ:{_iy_l:.2f})" if _iy_l < 0.95 else (f"1-0/0-1 Kontrollü (λ:{_iy_l:.2f})" if _iy_l < 1.35 else f"1+ Gol Hareketli (λ:{_iy_l:.2f})")
+        _ms_txt = f"{int(round(_lh))}-{int(round(_la))} (λ:{_lh:.2f}-{_la:.2f})" if (_lh + _la) > 0 else "—"
+        _sp = m4.get("spec") or {}
+        _o25 = safe_int(_sp.get("O25") or m4.get("o25_p"), 0)
+        _btts = safe_int(_sp.get("BTTS_YES") or m4.get("btts_p"), 0)
+        _cor85 = safe_int(_sp.get("COR_O85"), 0)
+        _crd35 = safe_int(_sp.get("CARD_O35"), 0)
+        _ms_extra = f" | 2.5Ü:%{_o25} • KGV:%{_btts}" if (_o25 or _btts) else ""
+        sim_line = (
+            f"<div style='margin-top:3px;font-size:11px;color:#e6edf3;'>"
+            f"<b style='color:#56d364;'>🧠 SİMÜLASYON HESABI (Birim-B):</b> "
+            f"⏱️ <b>İY:</b> {_iy_txt}  •  ⚽ <b>MS:</b> {_ms_txt}{_ms_extra}  •  "
+            f"🚩 <b>Korner:</b> {f'8.5Ü %{_cor85}' if _cor85 else '—'}  •  "
+            f"🟨 <b>Kart:</b> {f'3.5Ü %{_crd35}' if _crd35 else '—'}</div>"
+        )
+        out_divs.append(buro_line)
         out_divs.append(sim_line)
         for an_txt in (xray.get("anomalies") or []):
             out_divs.append(f"<div style='margin-top:3px;padding:3px 7px;background:rgba(240,185,11,0.10);border-left:3px solid #f0b90b;border-radius:4px;font-size:10.8px;color:#ffd33d;'>{an_txt}</div>")
