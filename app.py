@@ -6605,16 +6605,17 @@ def build_full_spectrum_and_crossbook_html(m):
             f"⏱️ <b>İY:</b> {xray.get('ht_sim','—')}  •  ⚽ <b>MS:</b> {xray.get('ft_sim','—')}  •  "
             f"🚩 <b>Korner:</b> {xray.get('cor_sim','—')}  •  🟨 <b>Kart:</b> {xray.get('card_sim','—')}</div>"
         )
-        _lh = safe_float(m4.get("l_h"), 0.0)
-        _la = safe_float(m4.get("l_a"), 0.0)
-        _iy_l = (_lh + _la) * 0.44
-        _iy_txt = f"0-0 Kısır (λ:{_iy_l:.2f})" if _iy_l < 0.95 else (f"1-0/0-1 Kontrollü (λ:{_iy_l:.2f})" if _iy_l < 1.35 else f"1+ Gol Hareketli (λ:{_iy_l:.2f})")
-        _ms_txt = f"{int(round(_lh))}-{int(round(_la))} (λ:{_lh:.2f}-{_la:.2f})" if (_lh + _la) > 0 else "—"
-        _sp = m4.get("spec") or {}
-        _o25 = safe_int(_sp.get("O25") or m4.get("o25_p"), 0)
-        _btts = safe_int(_sp.get("BTTS_YES") or m4.get("btts_p"), 0)
-        _cor85 = safe_int(_sp.get("COR_O85"), 0)
-        _crd35 = safe_int(_sp.get("CARD_O35"), 0)
+        _lh = safe_float(m4.get("lam_h") or m4.get("l_h") or m4.get("lh"), 0.0)
+        _la = safe_float(m4.get("lam_a") or m4.get("l_a") or m4.get("la"), 0.0)
+        _ht05 = safe_int(spec.get("HT_O05"), 0)
+        _ht15 = safe_int(spec.get("HT_O15"), 0)
+        _iy_txt = f"1+ Gol Hareketli (0.5Ü:%{_ht05} • 1.5Ü:%{_ht15})" if _ht15 >= 35 else (f"1-0/0-1 Kontrollü (0.5Ü:%{_ht05})" if _ht05 >= 65 else f"0-0 Kısır (0.5Ü:%{_ht05})")
+        _dc_sc = m4.get("dc_score") or m4.get("sim_score") or ""
+        _ms_txt = f"{int(round(_lh))}-{int(round(_la))} (λ:{_lh:.2f}-{_la:.2f})" if (_lh + _la) > 0 else (_dc_sc or "—")
+        _o25 = safe_int(spec.get("MS_O25"), 0)
+        _btts = safe_int(spec.get("BTTS_YES"), 0)
+        _cor85 = safe_int(spec.get("COR_O85"), 0)
+        _crd35 = safe_int(spec.get("CARD_O35"), 0)
         _ms_extra = f" | 2.5Ü:%{_o25} • KGV:%{_btts}" if (_o25 or _btts) else ""
         sim_line = (
             f"<div style='margin-top:3px;font-size:11px;color:#e6edf3;'>"
