@@ -4367,10 +4367,10 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
             if c_sp_val >= 58 or ("COR_O" in unit_a["pref_markets"] and c_sp_val >= 55):
                 raw_pool.append((f"🚩 {dyn_cor_o}", c_sp_val))
 
-        if dyn_crd_o:
+        if dyn_crd_o and not fr.get("is_blowout"):
             crd_spec_k = "CARD_O55" if "5.5" in dyn_crd_o else ("CARD_O45" if "4.5" in dyn_crd_o else "CARD_O35")
             crd_p = safe_int(spec.get(crd_spec_k), 52)
-            if (not fr.get("is_blowout") and crd_p >= 56) or ((wald["z1_card_over"] or "CARD_O" in unit_a["pref_markets"]) and crd_p >= 48):
+            if crd_p >= 56 or ((wald["z1_card_over"] or "CARD_O" in unit_a["pref_markets"]) and crd_p >= 48):
                 raw_pool.append((f"🟨 {dyn_crd_o}", max(crd_p, 55 if wald["z1_card_over"] else crd_p)))
 
         if dyn_crd_u and (wald["z2_card_under"] or "CARD_U" in unit_a["pref_markets"]):
