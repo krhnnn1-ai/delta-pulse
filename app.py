@@ -4412,6 +4412,14 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
         if mkt_t == "BTTS_YES" and p_mkt > 12.0 and p_mkt < 55.5:
             rejected_watch.append((int(round(p_fin)), pk_lbl, p_mod, p_mkt, w_saha_pct))
             continue
+        # M6.4.10 ORANSIZ (BÜRO:—) KGV KİLİDİ: Piyasa teyidi olmayan KG Var maç önünden elenir
+        if mkt_t == "BTTS_YES" and p_mkt <= 12.0:
+            rejected_watch.append((int(round(p_fin)), pk_lbl, p_mod, p_mkt, w_saha_pct))
+            continue
+        # M6.4.10 CARD_O BÜRO MAKAS KİLİDİ: Büro <%64 veya Saha-Büro makası >=10p ise Kart Üst elenir
+        if mkt_t == "CARD_O" and p_mkt > 12.0 and (p_mkt < 64.0 or (p_mod - p_mkt) >= 10.0):
+            rejected_watch.append((int(round(p_fin)), pk_lbl, p_mod, p_mkt, w_saha_pct))
+            continue
 
         syn_mkt_p = _extract_synthetic_market_prob(pk_lbl, af_d, oa_d, is_home_fav, r_data=r_data)
         # Sentetik birleşik pazarlarda p_market=0 tutulur (Dixon-Coles ortak matrisi korelasyonu doğal çözer); ancak sentetik tavan kontrolü aşırı iyimserliği keser!
