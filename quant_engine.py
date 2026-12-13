@@ -330,10 +330,10 @@ def evaluate_match_v7(match_ctx: dict, odds_snap: dict, odd_mode: str = "IDDAA_1
         # Saha öncelikli harman: Mutabakat veya Saha Öncü ise %52 Saha + %48 Büro
         w_saha = 0.52 if compat in ("EXACT_CONSENSUS", "COMPATIBLE_BRIDGE", "FIELD_LEAD") else 0.46
         p_fin = round(p_mod * w_saha + p_mkt * (1.0 - w_saha), 1)
-        if p_fin < 59.0:
+        if p_fin < 61.0:
             continue
         edge_over_base = p_fin - BASELINES.get(mc, 50.0)
-        ev_bonus = max(-3.0, min(5.0, ((p_fin / 100.0) * eu_o - 1.0) * 40.0))
+        ev_bonus = max(-3.0, min(5.0, ((p_fin / 100.0) * chk_o - 1.0) * 40.0))
         compat_bonus = 3.5 if compat == "EXACT_CONSENSUS" else (2.0 if compat == "COMPATIBLE_BRIDGE" else (1.0 if compat == "FIELD_LEAD" else 0.0))
         score = edge_over_base * 1.15 + compat_bonus + ev_bonus
         if best is None or score > best[0]:
