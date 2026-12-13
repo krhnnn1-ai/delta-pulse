@@ -4437,6 +4437,10 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
         if is_prop_axis and not has_real_sub_odd and odd_mode != "GLOBAL":
             rejected_watch.append((cal_p, pk_lbl, p_mod, p_mkt, w_saha_pct))
             continue
+        # M6.4.10 TEAM_O15 SIKILAŞTIRMA KİLİDİ: Arşivde %50-%56 bandında kalan Takım Golü 1.5Ü sadece yüksek güvende açılır
+        if mkt_t == "TEAM_O15" and ((not has_real_sub_odd and cal_p < 68) or cal_p < 65):
+            rejected_watch.append((cal_p, pk_lbl, p_mod, p_mkt, w_saha_pct))
+            continue
 
         ref_eu_for_floor = eu_o_direct if has_real_sub_odd else eu_o_syn
         chk_o = estimate_iddaa_odd(pk_lbl, ref_eu_for_floor, cal_p) if odd_mode != "GLOBAL" else (eu_o_direct if has_real_sub_odd else estimate_iddaa_odd(pk_lbl, ref_eu_for_floor, cal_p))
