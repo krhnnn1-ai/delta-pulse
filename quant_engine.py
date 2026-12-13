@@ -194,8 +194,8 @@ def evaluate_match_v7(match_ctx: dict, odds_snap: dict, odd_mode: str = "IDDAA_1
         lam_h = max(0.38, min(2.85, (base_half * 0.45 + h_xg_in * 0.55) * math.exp(0.07 + mom_diff * 0.18)))
         lam_a = max(0.28, min(2.55, (base_half * 0.45 + a_xg_in * 0.55) * math.exp(-0.07 - mom_diff * 0.18)))
     else:
-        lam_h = max(0.38, min(2.85, base_half * math.exp(0.08 + mom_diff * 0.30) * form_tempo))
-        lam_a = max(0.28, min(2.55, base_half * math.exp(-0.08 - mom_diff * 0.30) * form_tempo))
+        lam_h = max(0.38, min(2.85, base_half * math.exp(0.08 + mom_diff * 0.30)))
+        lam_a = max(0.28, min(2.55, base_half * math.exp(-0.08 - mom_diff * 0.30)))
 
     # İki takımın ortak form temposu (iki formda takım -> yüksek tempo, formsuz -> düşük tempo)
     avg_mom = (h_mom + a_mom) / 2.0
