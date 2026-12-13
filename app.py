@@ -4433,6 +4433,14 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
         has_real_sub_odd = (eu_o_direct > 1.04)
         odd_src_type = "DIRECT_BOOK" if has_real_sub_odd else ("SYNTHETIC_COMBO" if eu_o_syn > 1.04 else "FIELD_MODEL")
 
+        # M6.4.11 V7 PAZAR DİSİPLİNİ: Doğrulanmış büro oranı olmayan (Büro:— / Tahmini) hiçbir seçim maç önü açılmaz!
+        if not has_real_sub_odd or p_mkt <= 12.0:
+            rejected_watch.append((cal_p, pk_lbl, p_mod, p_mkt, w_saha_pct))
+            continue
+        # M6.4.11 V7 TUZAK KORUMASI (side_disagree): Saha ve Büro favori tarafında ters düşüyorsa taraf bahsi bloklanır
+        if mkt_t in ("WIN", "COMBO_WIN_O15", "COMBO_WIN_O25") and ((p_mod >= 50.0 and p_mkt < 45.0) or (p_mkt >= 50.0 and p_mod < 45.0)):
+            rejected_watch.append((cal_p, pk_lbl, p_mod, p_mkt, w_saha_pct))
+            continue
         # Denetim A: Korner/Kart bahsinde gerçek korner/kart oranı yoksa GLOBAL modda dahi piyasa destekli gibi yüksek sıra/EV alamaz!
         if is_prop_axis and not has_real_sub_odd and odd_mode != "GLOBAL":
             rejected_watch.append((cal_p, pk_lbl, p_mod, p_mkt, w_saha_pct))
@@ -6235,6 +6243,8 @@ else:
                 "market_code": active_stage.get("market_code", m4.get("market_code", _pick_to_structured_code(pick, bool(m4.get("fav_is_home", True))))),
                 "locked_tr_odd": active_stage.get("locked_tr_odd", curr_tr_odd),
                 "locked_eu_odd": active_stage.get("locked_eu_odd", curr_eu_odd),
+                "closing_eu_odd": round(curr_eu_odd, 3) if safe_float(curr_eu_odd, 0.0) > 1.04 else rec.get("closing_eu_odd"),
+                "clv_pct": round(((safe_float(active_stage.get("locked_eu_odd", curr_eu_odd), 0.0) / safe_float(curr_eu_odd, 0.0)) - 1.0) * 100.0, 2) if (safe_float(active_stage.get("locked_eu_odd", curr_eu_odd), 0.0) > 1.04 and safe_float(curr_eu_odd, 0.0) > 1.04) else rec.get("clv_pct"),
                 "sim_only_pick": active_stage.get("sim_only_pick", m4.get("sim_only_pick", pick)),
                 "book_only_pick": active_stage.get("book_only_pick", m4.get("book_only_pick", pick)),
                 "stage": "CONFIRMED_XI" if is_off else "PRE_LINEUP",
@@ -6470,12 +6480,17 @@ else:
     lp_act = sum(1 for x in lp_all if x.get("status") == "WAIT")
 
     _sk_open = _skipped_open_count()
+    _clv_vals = [safe_float(v.get("clv_pct"), None) for v in MEM.get("locked_picks", {}).values() if isinstance(v, dict) and v.get("clv_pct") is not None]
+    _clv_vals = [x for x in _clv_vals if x is not None]
+    _clv_avg = round(sum(_clv_vals) / len(_clv_vals), 2) if _clv_vals else None
+    _clv_str = f"CLV:{_clv_avg:+.2f}%({len(_clv_vals)})" if _clv_avg is not None else "CLV:—"
     MEM["DATA_LEDGER"] = {
         "skip_str": f"{_sk_open} maç kapatılamadı (karne dışı)",
         "karne_str": f"{g_w}/{g_t} (%{g_r})",
         "ak_str": f"{ak_w}/{ak_t} (%{ak_r})",
         "lp_str": f"{lp_w}/{lp_t} (%{lp_r}) • Active: {lp_act}",
-        "mini_head": f"⚡ DP-MİNİ M5.0 [{now_tr.strftime('%Y%m%d %H:%M')}] {MEM.get('sb_status','')} Karne:{g_w}/{g_t}(%{g_r}) AK:{ak_w}/{ak_t}(%{ak_r}) CanlıPusu:{lp_w}/{lp_t}(%{lp_r}|Aktif:{lp_act})"
+        "clv_str": _clv_str,
+        "mini_head": f"⚡ DP-MİNİ M6.4.11 [{now_tr.strftime('%Y%m%d %H:%M')}] {MEM.get('sb_status','')} Karne:{g_w}/{g_t}(%{g_r}) AK:{ak_w}/{ak_t}(%{ak_r}) CanlıPusu:{lp_w}/{lp_t}(%{lp_r}|Aktif:{lp_act}) {_clv_str}"
     }
 
     mini_lines = [MEM["DATA_LEDGER"]["mini_head"]]
