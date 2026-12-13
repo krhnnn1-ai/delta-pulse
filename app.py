@@ -4433,16 +4433,22 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
         has_real_sub_odd = (eu_o_direct > 1.04)
         odd_src_type = "DIRECT_BOOK" if has_real_sub_odd else ("SYNTHETIC_COMBO" if eu_o_syn > 1.04 else "FIELD_MODEL")
 
-        # M6.4.11 V7 PAZAR DİSİPLİNİ: Doğrulanmış büro oranı olmayan (Büro:— / Tahmini) hiçbir seçim maç önü açılmaz!
-        if not has_real_sub_odd or p_mkt <= 12.0:
-            rejected_watch.append((cal_p, pk_lbl, p_mod, p_mkt, w_saha_pct))
-            continue
-        # M6.4.11 V7 TUZAK KORUMASI (side_disagree): Saha ve Büro favori tarafında ters düşüyorsa taraf bahsi bloklanır
-        if mkt_t in ("WIN", "COMBO_WIN_O15", "COMBO_WIN_O25") and ((p_mod >= 50.0 and p_mkt < 45.0) or (p_mkt >= 50.0 and p_mod < 45.0)):
-            rejected_watch.append((cal_p, pk_lbl, p_mod, p_mkt, w_saha_pct))
-            continue
-        # Denetim A: Korner/Kart bahsinde gerçek korner/kart oranı yoksa GLOBAL modda dahi piyasa destekli gibi yüksek sıra/EV alamaz!
-        if is_prop_axis and not has_real_sub_odd and odd_mode != "GLOBAL":
+        # M6.4.12 3-KATMANLI PAZAR MİMARİSİ (Ana / Sentetik / Yan Pazar)
+        if mkt_t in ("WIN", "O25", "U25", "BTTS_YES", "BTTS_NO"):
+            if not has_real_sub_odd or p_mkt <= 12.0:
+                rejected_watch.append((cal_p, pk_lbl, p_mod, p_mkt, w_saha_pct))
+                continue
+        elif is_prop_axis:
+            if not has_real_sub_odd and not (has_shelter and cal_p >= 68):
+                rejected_watch.append((cal_p, pk_lbl, p_mod, p_mkt, w_saha_pct))
+                continue
+        else:
+            has_syn_ok = (eu_o_syn > 1.04 and syn_mkt_p > 12.0)
+            if not has_real_sub_odd and not has_syn_ok:
+                rejected_watch.append((cal_p, pk_lbl, p_mod, p_mkt, w_saha_pct))
+                continue
+        # M6.4.12 V7 TUZAK KORUMASI (side_disagree): Sadece gerçek büro olasılığı varken favori çatışmasını bloklar
+        if mkt_t in ("WIN", "COMBO_WIN_O15", "COMBO_WIN_O25") and p_mkt > 12.0 and ((p_mod >= 50.0 and p_mkt < 45.0) or (p_mkt >= 50.0 and p_mod < 45.0)):
             rejected_watch.append((cal_p, pk_lbl, p_mod, p_mkt, w_saha_pct))
             continue
         # M6.4.10 TEAM_O15 SIKILAŞTIRMA KİLİDİ: Arşivde %50-%56 bandında kalan Takım Golü 1.5Ü sadece yüksek güvende açılır
@@ -6490,7 +6496,7 @@ else:
         "ak_str": f"{ak_w}/{ak_t} (%{ak_r})",
         "lp_str": f"{lp_w}/{lp_t} (%{lp_r}) • Active: {lp_act}",
         "clv_str": _clv_str,
-        "mini_head": f"⚡ DP-MİNİ M6.4.11 [{now_tr.strftime('%Y%m%d %H:%M')}] {MEM.get('sb_status','')} Karne:{g_w}/{g_t}(%{g_r}) AK:{ak_w}/{ak_t}(%{ak_r}) CanlıPusu:{lp_w}/{lp_t}(%{lp_r}|Aktif:{lp_act}) {_clv_str}"
+        "mini_head": f"⚡ DP-MİNİ M6.4.12 [{now_tr.strftime('%Y%m%d %H:%M')}] {MEM.get('sb_status','')} Karne:{g_w}/{g_t}(%{g_r}) AK:{ak_w}/{ak_t}(%{ak_r}) CanlıPusu:{lp_w}/{lp_t}(%{lp_r}|Aktif:{lp_act}) {_clv_str}"
     }
 
     mini_lines = [MEM["DATA_LEDGER"]["mini_head"]]
