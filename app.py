@@ -4472,9 +4472,17 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
         in_bridge = (mkt_t in (compat.get("bridge_mkts") or []))
         has_ab_support = bool((in_a and in_b) or (not is_prop_axis and compat["state"] in ("EXACT_CONSENSUS", "COMPATIBLE_BRIDGE")) or (is_prop_axis and has_shelter))
 
-        # M6.4.9 GRİ BÖLGE SEÇİCİLİK EŞİĞİ (Zayıf %56-%59 gri bölge zorlamaları maç önünden elenip Canlı Pusu'ya devredilir!)
-        if mkt_t == "COMBO_WIN_O25" and chk_o >= 1.48:
-            cand_min_cal = 54 if has_ab_support else 57
+        # M6.4.13 GRİ BÖLGE + AĞIR FAVORİ ÜST BASAMAK EŞİĞİ (COMBO_WIN_O25 & O35 else:66 çukurundan kurtarıldı)
+        if mkt_t == "COMBO_WIN_O25":
+            if chk_o >= 1.48:
+                cand_min_cal = 54 if has_ab_support else 57
+            else:
+                cand_min_cal = 58 if has_ab_support else 60
+        elif mkt_t == "O35":
+            if chk_o >= 1.60:
+                cand_min_cal = 53 if has_ab_support else 56
+            else:
+                cand_min_cal = 58 if has_ab_support else 61
         elif mkt_t == "BTTS_YES":
             cand_min_cal = 61 if has_ab_support else 63
         elif mkt_t == "U25":
@@ -6496,7 +6504,7 @@ else:
         "ak_str": f"{ak_w}/{ak_t} (%{ak_r})",
         "lp_str": f"{lp_w}/{lp_t} (%{lp_r}) • Active: {lp_act}",
         "clv_str": _clv_str,
-        "mini_head": f"⚡ DP-MİNİ M6.4.12 [{now_tr.strftime('%Y%m%d %H:%M')}] {MEM.get('sb_status','')} Karne:{g_w}/{g_t}(%{g_r}) AK:{ak_w}/{ak_t}(%{ak_r}) CanlıPusu:{lp_w}/{lp_t}(%{lp_r}|Aktif:{lp_act}) {_clv_str}"
+        "mini_head": f"⚡ DP-MİNİ M6.4.13 [{now_tr.strftime('%Y%m%d %H:%M')}] {MEM.get('sb_status','')} Karne:{g_w}/{g_t}(%{g_r}) AK:{ak_w}/{ak_t}(%{ak_r}) CanlıPusu:{lp_w}/{lp_t}(%{lp_r}|Aktif:{lp_act}) {_clv_str}"
     }
 
     mini_lines = [MEM["DATA_LEDGER"]["mini_head"]]
