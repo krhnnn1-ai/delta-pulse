@@ -6033,6 +6033,8 @@ if (now_epoch - safe_float(b_snap.get("ts"), 0.0)) < 60.0 and (b_snap.get("up") 
     fin_cache = MEM.setdefault("finished_cache", {})
     hist_vals = [x for k, x in MEM.get("history_scores", {}).items() if isinstance(x, dict) and k in fin_cache and fin_cache[k].get("won") is not None]
 else:
+    _boot_msg = st.empty()
+    _boot_msg.info("⚡ Delta-Pulse bülteni taranıyor... (Soğuk başlangıçta 15–35 sn sürebilir)")
     MEM["_af_xg_budget"] = 0
     MEM["_af_odds_cycle_budget"] = 6
     # Önce günlük fikstür haritasını tek istekle ısıt; ayrıca yakın/Tier-1 maçları öne sırala ki 6'lık AF oran bütçesi en kritik maçlara gitsin!
@@ -6983,6 +6985,8 @@ def render_main_bulletin(tier="NORMAL", is_patron_mode=False):
     # ==================== MODÜL 8B/8: PATRON KOMUTA MERKEZİ, BİRİM-A/B DENETİM RAPORU VE X/TELEGRAM PANELİ ====================
 load_persistent_store()
 
+if "_boot_msg" in globals() and _boot_msg is not None:
+    _boot_msg.empty()
 url_ref = str(st.query_params.get("ref") or "").strip().upper()
 my_dev_candidates = get_all_possible_device_uids()
 my_dev_id = get_smart_device_uid()
