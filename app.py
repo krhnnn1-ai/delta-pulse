@@ -4364,8 +4364,13 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
         if dyn_cor_o and not cor_trap and (real_cor >= 10.6 or ("COR_O" in unit_a["pref_markets"] and real_cor >= 10.2)):
             cor_spec_k = "COR_O105" if ("10.5" in dyn_cor_o or "11.5" in dyn_cor_o) else ("COR_O95" if "9.5" in dyn_cor_o else ("COR_O75" if "7.5" in dyn_cor_o else "COR_O85"))
             c_sp_val = safe_int(spec.get(cor_spec_k), 55)
+            if c_sp_val > 65:
+                c_sp_val = min(74, int(round(65 + (c_sp_val - 65) * 0.35)))
             if c_sp_val >= 58 or ("COR_O" in unit_a["pref_markets"] and c_sp_val >= 55):
                 raw_pool.append((f"🚩 {dyn_cor_o}", c_sp_val))
+
+        if not dyn_crd_o and not fr.get("is_blowout") and ("Eleme" in str(fr.get("tans_lbl", "")) or "CUP" in str(lig_adi or "").upper() or "KUPA" in str(lig_adi or "").upper()):
+            dyn_crd_o = open_lines.get("field_only_card_signal")
 
         if dyn_crd_o and not fr.get("is_blowout"):
             crd_spec_k = "CARD_O55" if "5.5" in dyn_crd_o else ("CARD_O45" if "4.5" in dyn_crd_o else "CARD_O35")
@@ -4472,7 +4477,7 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
         in_bridge = (mkt_t in (compat.get("bridge_mkts") or []))
         has_ab_support = bool((in_a and in_b) or (not is_prop_axis and compat["state"] in ("EXACT_CONSENSUS", "COMPATIBLE_BRIDGE")) or (is_prop_axis and has_shelter))
 
-        # M6.4.13 GRİ BÖLGE + AĞIR FAVORİ ÜST BASAMAK EŞİĞİ (COMBO_WIN_O25 & O35 else:66 çukurundan kurtarıldı)
+        # M6.4.14 GRİ BÖLGE + AĞIR FAVORİ ÜST BASAMAK EŞİĞİ (COMBO_WIN_O25 & O35 else:66 çukurundan kurtarıldı)
         if mkt_t == "COMBO_WIN_O25":
             if chk_o >= 1.48:
                 cand_min_cal = 54 if has_ab_support else 57
@@ -6258,9 +6263,9 @@ else:
                 "pick": pick, "conf": conf, "prop": prop_str, "dq_grade": locked_dq,
                 "market_code": active_stage.get("market_code", m4.get("market_code", _pick_to_structured_code(pick, bool(m4.get("fav_is_home", True))))),
                 "locked_tr_odd": active_stage.get("locked_tr_odd", curr_tr_odd),
-                "locked_eu_odd": active_stage.get("locked_eu_odd", curr_eu_odd),
+                "locked_eu_odd": rec.get("locked_eu_odd") if safe_float(rec.get("locked_eu_odd"), 0.0) > 1.04 else active_stage.get("locked_eu_odd", curr_eu_odd),
                 "closing_eu_odd": round(curr_eu_odd, 3) if safe_float(curr_eu_odd, 0.0) > 1.04 else rec.get("closing_eu_odd"),
-                "clv_pct": round(((safe_float(active_stage.get("locked_eu_odd", curr_eu_odd), 0.0) / safe_float(curr_eu_odd, 0.0)) - 1.0) * 100.0, 2) if (safe_float(active_stage.get("locked_eu_odd", curr_eu_odd), 0.0) > 1.04 and safe_float(curr_eu_odd, 0.0) > 1.04) else rec.get("clv_pct"),
+                "clv_pct": round(((safe_float(rec.get("locked_eu_odd"), 0.0) / safe_float(curr_eu_odd, 0.0)) - 1.0) * 100.0, 2) if (safe_float(rec.get("locked_eu_odd"), 0.0) > 1.04 and safe_float(curr_eu_odd, 0.0) > 1.04 and (abs(now_epoch - safe_float(rec.get("updated_ts"), now_epoch)) >= 300 or abs(safe_float(rec.get("locked_eu_odd"), 0.0) - safe_float(curr_eu_odd, 0.0)) >= 0.01)) else rec.get("clv_pct"),
                 "sim_only_pick": active_stage.get("sim_only_pick", m4.get("sim_only_pick", pick)),
                 "book_only_pick": active_stage.get("book_only_pick", m4.get("book_only_pick", pick)),
                 "stage": "CONFIRMED_XI" if is_off else "PRE_LINEUP",
@@ -6506,7 +6511,7 @@ else:
         "ak_str": f"{ak_w}/{ak_t} (%{ak_r})",
         "lp_str": f"{lp_w}/{lp_t} (%{lp_r}) • Active: {lp_act}",
         "clv_str": _clv_str,
-        "mini_head": f"⚡ DP-MİNİ M6.4.13 [{now_tr.strftime('%Y%m%d %H:%M')}] {MEM.get('sb_status','')} Karne:{g_w}/{g_t}(%{g_r}) AK:{ak_w}/{ak_t}(%{ak_r}) CanlıPusu:{lp_w}/{lp_t}(%{lp_r}|Aktif:{lp_act}) {_clv_str}"
+        "mini_head": f"⚡ DP-MİNİ M6.4.14 [{now_tr.strftime('%Y%m%d %H:%M')}] {MEM.get('sb_status','')} Karne:{g_w}/{g_t}(%{g_r}) AK:{ak_w}/{ak_t}(%{ak_r}) CanlıPusu:{lp_w}/{lp_t}(%{lp_r}|Aktif:{lp_act}) {_clv_str}"
     }
 
     mini_lines = [MEM["DATA_LEDGER"]["mini_head"]]
