@@ -2917,7 +2917,15 @@ def compute_odds_matrix_simulation(h_name, a_name, is_home_fav, fav_val, ou_val,
         ("2-0", safe_float(af.get("cs_20_h"), 0.0)), ("0-2", safe_float(af.get("cs_02_a"), 0.0)),
     ]
     valid_cs = sorted([(sc_lbl, odd_v) for sc_lbl, odd_v in cs_candidates if odd_v > 1.0], key=lambda x: x[1])
-    ft_sim = (f"Büro Favori Skorları: {valid_cs[0][0]} (@{valid_cs[0][1]:.1f})" + (f" / {valid_cs[1][0]} (@{valid_cs[1][1]:.1f})" if len(valid_cs) > 1 else "")) if valid_cs else f"Oran Dengesi Skoru: {m4.get('est_score', '1-1')}"
+    if valid_cs:
+        ft_sim = f"Büro Favori Skorları: {valid_cs[0][0]} (@{valid_cs[0][1]:.1f})" + (f" / {valid_cs[1][0]} (@{valid_cs[1][1]:.1f})" if len(valid_cs) > 1 else "")
+    elif abs(ah_line_h) < 10.0:
+        _tg_b = safe_float(m4.get("ou_val"), 2.5)
+        _bh_g = max(0, int(((_tg_b - ah_line_h) / 2.0) + 0.45))
+        _ba_g = max(0, int(((_tg_b + ah_line_h) / 2.0) + 0.45))
+        ft_sim = f"Büro İma Skoru: {_bh_g}-{_ba_g}"
+    else:
+        ft_sim = f"Oran Dengesi Skoru: {m4.get('est_score', '1-1')}"
     cor_sim = "Düşük/Kısır Korner" if (cor_matrix_trap or safe_int(spec.get("COR_U95"), 50) >= 58) else f"Dengeli/Açık Kanat (~{fr.get('est_cor_cnt', 10)} Korner)"
     card_sim = f"Yüksek Tansiyon (~{max(4, safe_int(fr.get('est_card_cnt'), 4))} Kart)" if counter_card_signal else f"Standart Akış (~{fr.get('est_card_cnt', 4)} Kart)"
     ah_disp = f"{ah_line_h:+.2f} (@{ah_h_dec:.2f}/@{ah_a_dec:.2f})" if abs(ah_line_h) < 20.0 and ah_h_dec > 1.0 else "—"
