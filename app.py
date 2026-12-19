@@ -2925,7 +2925,18 @@ def compute_odds_matrix_simulation(h_name, a_name, is_home_fav, fav_val, ou_val,
         _ba_g = max(0, int(((_tg_b + ah_line_h) / 2.0) + 0.45))
         ft_sim = f"Büro İma Skoru: {_bh_g}-{_ba_g}"
     else:
-        ft_sim = f"Oran Dengesi Skoru: {m4.get('est_score', '1-1')}"
+        _oa_ref = locals().get("oa_d") or {}
+        _oh = safe_float(_oa_ref.get("h_odd") or _oa_ref.get("home_odd") or af.get("h_odd") or af.get("home_odd"), 0.0)
+        _oa = safe_float(_oa_ref.get("a_odd") or _oa_ref.get("away_odd") or af.get("a_odd") or af.get("away_odd"), 0.0)
+        if _oh > 1.02 and _oa > 1.02:
+            _inv_sum = (1.0 / _oh) + (1.0 / _oa) + (1.0 / safe_float(_oa_ref.get("d_odd") or _oa_ref.get("draw_odd") or af.get("d_odd") or af.get("draw_odd"), 3.4))
+            _imp_diff = (((1.0 / _oh) - (1.0 / _oa)) / max(0.01, _inv_sum)) * 2.4
+            _tg_b = safe_float(m4.get("ou_val"), 2.5)
+            _bh_g = max(0, int(((_tg_b + _imp_diff) / 2.0) + 0.45))
+            _ba_g = max(0, int(((_tg_b - _imp_diff) / 2.0) + 0.45))
+            ft_sim = f"Büro 1X2 İma Skoru: {_bh_g}-{_ba_g}"
+        else:
+            ft_sim = f"Oran Dengesi Skoru: {m4.get('est_score', '1-1')}"
     cor_sim = "Düşük/Kısır Korner" if (cor_matrix_trap or safe_int(spec.get("COR_U95"), 50) >= 58) else f"Dengeli/Açık Kanat (~{fr.get('est_cor_cnt', 10)} Korner)"
     card_sim = f"Yüksek Tansiyon (~{max(4, safe_int(fr.get('est_card_cnt'), 4))} Kart)" if counter_card_signal else f"Standart Akış (~{fr.get('est_card_cnt', 4)} Kart)"
     ah_disp = f"{ah_line_h:+.2f} (@{ah_h_dec:.2f}/@{ah_a_dec:.2f})" if abs(ah_line_h) < 20.0 and ah_h_dec > 1.0 else "—"
