@@ -4525,7 +4525,7 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
         elif mkt_t == "U25":
             cand_min_cal = 64 if has_ab_support else 66
         elif mkt_t == "COR_O":
-            cand_min_cal = 62 if ((in_a and in_b) and has_real_sub_odd and chk_o >= 1.50) else 66
+            cand_min_cal = 60 if (((in_a and in_b) or has_shelter) and has_real_sub_odd and chk_o >= 1.45) else 66
         elif mkt_t == "CARD_O":
             cand_min_cal = 56 if (in_a and in_b) or has_shelter else 59
         elif mkt_t in ("WIN", "COMBO_WIN_O15", "TEAM_O15", "BTTS_NO", "CARD_U", "DC_O15"):
