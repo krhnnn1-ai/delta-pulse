@@ -4507,7 +4507,7 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
         in_bridge = (mkt_t in (compat.get("bridge_mkts") or []))
         has_ab_support = bool((in_a and in_b) or (not is_prop_axis and compat["state"] in ("EXACT_CONSENSUS", "COMPATIBLE_BRIDGE")) or (is_prop_axis and has_shelter))
 
-        # M6.4.14 GRİ BÖLGE + AĞIR FAVORİ ÜST BASAMAK EŞİĞİ (COMBO_WIN_O25 & O35 else:66 çukurundan kurtarıldı)
+        # M6.4.15 GRİ BÖLGE + AĞIR FAVORİ ÜST BASAMAK EŞİĞİ (COMBO_WIN_O25 & O35 else:66 çukurundan kurtarıldı)
         if mkt_t == "COMBO_WIN_O25":
             if chk_o >= 1.48:
                 cand_min_cal = 54 if has_ab_support else 57
@@ -4520,11 +4520,15 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
                 cand_min_cal = 58 if has_ab_support else 61
         elif mkt_t == "BTTS_YES":
             cand_min_cal = 61 if has_ab_support else 63
+        elif mkt_t == "O25":
+            cand_min_cal = 62 if (has_ab_support and chk_o >= 1.48) else 64
         elif mkt_t == "U25":
-            cand_min_cal = 60 if has_ab_support else 62
-        elif mkt_t in ("COR_O", "CARD_O"):
+            cand_min_cal = 64 if has_ab_support else 66
+        elif mkt_t == "COR_O":
+            cand_min_cal = 62 if ((in_a and in_b) and has_real_sub_odd and chk_o >= 1.50) else 66
+        elif mkt_t == "CARD_O":
             cand_min_cal = 56 if (in_a and in_b) or has_shelter else 59
-        elif mkt_t in ("WIN", "COMBO_WIN_O15", "TEAM_O15", "O25", "BTTS_NO", "CARD_U", "DC_O15"):
+        elif mkt_t in ("WIN", "COMBO_WIN_O15", "TEAM_O15", "BTTS_NO", "CARD_U", "DC_O15"):
             if chk_o >= 1.48:
                 cand_min_cal = 57 if has_ab_support else 59
             else:
@@ -4535,6 +4539,8 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
         if dq_grade == "C" and not unit_a["has_deep_books"]:
             cand_min_cal += 2
         if str(slug or "").lower().strip() in ("uefa.champions","uefa.europa","uefa.europa.conf","conmebol.libertadores","tur.cup","esp.copa_del_rey","ger.dfb_pokal","ita.coppa_italia","eng.fa","eng.league_cup","fra.coupe_de_france","ned.cup","por.taca.portugal"):
+            cand_min_cal += 4
+        if str(slug or "").lower().strip() in ("arg.1", "mex.1"):
             cand_min_cal += 4
         if is_french_tight_lig and mkt_t in ("BTTS_YES", "O25") and (min_lam < 1.22 or xray.get("quarter_draw_lock")):
             cand_min_cal += 3
