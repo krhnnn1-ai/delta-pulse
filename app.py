@@ -4443,6 +4443,14 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
             continue
         if p_mkt > 12.0 and p_mkt < 46.5 and mkt_t not in ("COMBO_WIN_O15", "COMBO_WIN_O25", "WIN", "TEAM_O15") and not has_shelter:
             continue
+        # M6.4.16 4-KÜMELİ LİG DNA A/B AĞIRLIK KAYDIRMASI (Sadece ana pazarlar + gerçek piyasa varken)
+        _sl_dna = str(slug or "").lower().strip()
+        if p_mkt > 12.0 and mkt_t in ("WIN", "O25", "U25", "BTTS_YES", "BTTS_NO"):
+            _dna_shift = -8 if _sl_dna in ("ita.2", "fra.2", "esp.2") else (-5 if _sl_dna in ("eng.1", "esp.1", "ger.1", "ita.1", "fra.1") else (6 if _sl_dna in ("ned.1", "ned.2", "ger.2", "bel.1") else 0))
+            if _dna_shift != 0:
+                w_saha_pct = max(18, min(82, int(w_saha_pct) + _dna_shift))
+                p_fin = round((w_saha_pct / 100.0) * p_mod + ((100.0 - w_saha_pct) / 100.0) * p_mkt, 1)
+
         # M6.4.9 BÜRO KGV TABANI: Bürolar KG Var'a %55.5 altı (yazı-tura: Osasuna %50, Newcastle %52) veriyorsa KGV kesin elenir!
         if mkt_t == "BTTS_YES" and p_mkt > 12.0 and p_mkt < 55.5:
             rejected_watch.append((int(round(p_fin)), pk_lbl, p_mod, p_mkt, w_saha_pct))
@@ -4507,7 +4515,7 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
         in_bridge = (mkt_t in (compat.get("bridge_mkts") or []))
         has_ab_support = bool((in_a and in_b) or (not is_prop_axis and compat["state"] in ("EXACT_CONSENSUS", "COMPATIBLE_BRIDGE")) or (is_prop_axis and has_shelter))
 
-        # M6.4.15 GRİ BÖLGE + AĞIR FAVORİ ÜST BASAMAK EŞİĞİ (COMBO_WIN_O25 & O35 else:66 çukurundan kurtarıldı)
+        # M6.4.16 GRİ BÖLGE + AĞIR FAVORİ ÜST BASAMAK EŞİĞİ (COMBO_WIN_O25 & O35 else:66 çukurundan kurtarıldı)
         if mkt_t == "COMBO_WIN_O25":
             if chk_o >= 1.48:
                 cand_min_cal = 54 if has_ab_support else 57
@@ -4540,7 +4548,7 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
             cand_min_cal += 2
         if str(slug or "").lower().strip() in ("uefa.champions","uefa.europa","uefa.europa.conf","conmebol.libertadores","tur.cup","esp.copa_del_rey","ger.dfb_pokal","ita.coppa_italia","eng.fa","eng.league_cup","fra.coupe_de_france","ned.cup","por.taca.portugal"):
             cand_min_cal += 4
-        if str(slug or "").lower().strip() in ("arg.1", "mex.1"):
+        if str(slug or "").lower().strip() in ("arg.1", "mex.1", "ita.2", "bra.1"):
             cand_min_cal += 4
         if is_french_tight_lig and mkt_t in ("BTTS_YES", "O25") and (min_lam < 1.22 or xray.get("quarter_draw_lock")):
             cand_min_cal += 3
@@ -4550,6 +4558,8 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
         is_prop_margin = mkt_t in ("COR_O", "CARD_O", "CARD_U", "COMBO_WIN_O15", "COMBO_WIN_O25", "TEAM_O15", "DC_O15")
         cand_min_ev = (-19.5 if is_prop_margin else -16.2) if odd_mode != "GLOBAL" else -4.5
 
+        if mkt_t not in ("COMBO_WIN_O25", "O35", "COR_O", "COR_U", "CARD_O", "CARD_U"):
+            cand_min_cal = max(cand_min_cal, 60)
         if cal_p < cand_min_cal or ev_pct < cand_min_ev:
             rejected_watch.append((cal_p, pk_lbl, p_mod, p_mkt, w_saha_pct))
             continue
