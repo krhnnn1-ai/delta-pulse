@@ -6557,7 +6557,7 @@ else:
         "ak_str": f"{ak_w}/{ak_t} (%{ak_r})",
         "lp_str": f"{lp_w}/{lp_t} (%{lp_r}) • Active: {lp_act}",
         "clv_str": _clv_str,
-        "mini_head": f"⚡ DP-MİNİ M6.4.14 [{now_tr.strftime('%Y%m%d %H:%M')}] {MEM.get('sb_status','')} Karne:{g_w}/{g_t}(%{g_r}) AK:{ak_w}/{ak_t}(%{ak_r}) CanlıPusu:{lp_w}/{lp_t}(%{lp_r}|Aktif:{lp_act}) {_clv_str}"
+        "mini_head": f"⚡ DP-MİNİ M6.4.16 [{now_tr.strftime('%Y%m%d %H:%M')}] {MEM.get('sb_status','')} Karne:{g_w}/{g_t}(%{g_r}) AK:{ak_w}/{ak_t}(%{ak_r}) CanlıPusu:{lp_w}/{lp_t}(%{lp_r}|Aktif:{lp_act}) {_clv_str}"
     }
 
     mini_lines = [MEM["DATA_LEDGER"]["mini_head"]]
