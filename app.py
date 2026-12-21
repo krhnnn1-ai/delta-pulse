@@ -676,13 +676,24 @@ def save_persistent_store():
                 "payload": clean_payload,
                 "updated_at": datetime.now(timezone.utc).isoformat()
             }
-            r_up = HTTP_SESSION.post(sb_post_url, headers=sb_headers, json=sb_body, timeout=5.0)
-            if r_up.status_code in (200, 201, 204):
+            _up_ok = False
+            _last_sc = "Ağ/Timeout"
+            for _att in range(2):
+                try:
+                    r_up = HTTP_SESSION.post(sb_post_url, headers=sb_headers, json=sb_body, timeout=15.0)
+                    _last_sc = str(r_up.status_code)
+                    if r_up.status_code in (200, 201, 204):
+                        _up_ok = True
+                        break
+                except Exception as _e:
+                    _last_sc = type(_e).__name__
+                time.sleep(0.8)
+            if _up_ok:
                 MEM["sb_status"] = f"🟢SupabasePro({len(MEM.get('finished_cache', {}))}FT)"
             else:
-                MEM["sb_status"] = f"⚠️Supabase({r_up.status_code})"
-    except Exception:
-        pass
+                MEM["sb_status"] = f"⚠️SupabasePush({_last_sc})"
+    except Exception as _e:
+        MEM["sb_status"] = f"⚠️StoreHata({type(_e).__name__})"
 
 if not MEM.get("_sb_init_done"):
     load_persistent_store(force_cloud=True)
