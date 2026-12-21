@@ -654,6 +654,23 @@ def save_persistent_store():
                 "settings_ts": safe_float(MEM.get("settings_ts"), 0.0),
                 "tombstones": MEM.get("tombstones", {})
             }
+            # M6.4.16 JSON DİYETİ: Biten maçlardan ağır roster_data/m4.mat temizlenir, eski locked_picks budanır
+            _fc_raw = raw_payload.get("finished_cache") or {}
+            _fc_slim = {}
+            _m4_keep = ("p_model", "p_market", "w_saha_pct", "spectrum", "dq", "top2_pick", "watch_pick", "lam_h_struct", "lam_a_struct", "fav_is_home", "fav_val", "p_struct_fav", "odds_xray")
+            for _fk, _fv in _fc_raw.items():
+                if isinstance(_fv, dict):
+                    _nv = {kk: vv for kk, vv in _fv.items() if kk != "roster_data"}
+                    if isinstance(_nv.get("m4"), dict):
+                        _nv["m4"] = {mk: mv for mk, mv in _nv["m4"].items() if mk in _m4_keep}
+                    _fc_slim[_fk] = _nv
+                else:
+                    _fc_slim[_fk] = _fv
+            raw_payload["finished_cache"] = _fc_slim
+            _lp_raw = raw_payload.get("locked_picks") or {}
+            if isinstance(_lp_raw, dict) and len(_lp_raw) > 250:
+                _lp_act = {lk: lv for lk, lv in _lp_raw.items() if lk not in _fc_slim}
+                raw_payload["locked_picks"] = dict(list(_lp_act.items())[-250:])
             clean_payload = _to_json_safe(raw_payload)
             json_text = json.dumps(clean_payload, ensure_ascii=False)
 
