@@ -5865,6 +5865,40 @@ def run_ft_evaluator_self_test():
     else:
         failed_cases.append(f"M6416_UEFACornerBlockAndDomCapCheck(uefa={pk_uefa_c}, dom={pk_dom_c}:{cf_dom_c})")
 
+    # Test 58 [M6.4.16 O25 %64 Güven Tabanı]: O25 <=%63 güvende açılmamalı, %64+ güvende açılmalı!
+    extra_total += 1
+    fr_o25 = {"real_cor_sum": 8.5, "min_side_cor": 3.5, "cor_lambda": 8.5, "card_lambda": 3.2, "cor_p": 45, "card_p": 45, "wing_asym": False, "is_blowout": False, "inj_wing": False}
+    m4_o25_low = {
+        "mat": {(2, 1): 0.35, (1, 1): 0.35, (1, 0): 0.30}, "tot_norm": 1.0,
+        "lam_h_struct": 1.55, "lam_a_struct": 1.25, "fav_is_home": True, "fav_val": -115, "d_weak": 18,
+        "p_struct_fav": 44.0, "p_fav_o15": 42, "p_fav_o25": 28, "p_dc_o15": 58, "p_team": 42,
+        "dq": {"grade": "A", "max_conf": 90, "badge": "🟢Veri:A", "mini": "🟢Q:A"},
+        "true_delta": {"valid": False, "d_am": 0, "d_prob": 0.0, "is_drift": False},
+        "spectrum": {"MS_O25": 61, "MS_U25": 39, "MS_U35": 52, "BTTS_YES": 50, "BTTS_NO": 50, "MS_O15": 78},
+        "odds_xray": {"cor_matrix_trap": False}
+    }
+    rd_o25_low = {"slug": "eng.1", "af_odds": {"h_odd": 2.15, "o25_odd": 1.72, "u25_odd": 2.10}, "odds_api": {"bm_count": 10, "nv_h": 44.0, "nv_d": 28.0, "nv_a": 28.0, "nv_o25": 61.0}, "ref": {"verified": False}}
+    pk_o25_low, _ = _select_best_autonomous_market("Alaves", "Elche", True, "Alaves", "1X", 55, 52, "ALA -115", -115, 2.5, m4_o25_low, fr_o25, "", "", "İSPANYA LA LİGA", rd_o25_low)
+
+    m4_o25_hi = {
+        "mat": {(2, 1): 0.45, (2, 2): 0.30, (3, 1): 0.25}, "tot_norm": 1.0,
+        "lam_h_struct": 1.95, "lam_a_struct": 1.55, "fav_is_home": True, "fav_val": -115, "d_weak": 18,
+        "p_struct_fav": 44.0, "p_fav_o15": 48, "p_fav_o25": 35, "p_dc_o15": 60, "p_team": 45,
+        "dq": {"grade": "A", "max_conf": 90, "badge": "🟢Veri:A", "mini": "🟢Q:A"},
+        "true_delta": {"valid": False, "d_am": 0, "d_prob": 0.0, "is_drift": False},
+        "spectrum": {"MS_O25": 70, "MS_U25": 30, "MS_U35": 42, "BTTS_YES": 50, "BTTS_NO": 50, "MS_O15": 86},
+        "odds_xray": {"cor_matrix_trap": False}
+    }
+    rd_o25_hi = {"slug": "eng.1", "af_odds": {"h_odd": 2.15, "o25_odd": 1.58, "u25_odd": 2.35}, "odds_api": {"bm_count": 10, "nv_h": 44.0, "nv_d": 28.0, "nv_a": 28.0, "nv_o25": 68.0}, "ref": {"verified": False}}
+    pk_o25_hi, cf_o25_hi = _select_best_autonomous_market("Arsenal", "Man Utd", True, "Arsenal", "1X", 55, 52, "ARS -115", -115, 2.5, m4_o25_hi, fr_o25, "", "", "İNGİLTERE PREMIER LİG", rd_o25_hi)
+
+    low_blocked = not ("2.5" in str(pk_o25_low) and ("Üst" in str(pk_o25_low) or "Ü" in str(pk_o25_low)))
+    hi_opened = ("2.5" in str(pk_o25_hi) and ("Üst" in str(pk_o25_hi) or "Ü" in str(pk_o25_hi)) and int(cf_o25_hi) >= 64)
+    if low_blocked and hi_opened:
+        passed += 1
+    else:
+        failed_cases.append(f"M6416_O25Floor64Check(low={pk_o25_low}, hi={pk_o25_hi}:{cf_o25_hi})")
+
     return passed, len(test_table) + extra_total, failed_cases
 # ==================== MODÜL 7A/8: 31 LİG/KUPA TARAYICI VE MAÇ İÇİ CANLI İSTATİSTİK OKUYUCU ====================
 _ACTIVE_LEAGUES = [
