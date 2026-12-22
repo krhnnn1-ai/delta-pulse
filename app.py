@@ -5839,6 +5839,29 @@ def run_ft_evaluator_self_test():
     else:
         failed_cases.append(f"M6416_RLMShieldBlockCheck({pk_rlm})")
 
+    # Test 57 [M6.4.16 UEFA Korner Kilidi & Yerel Lig %72 Tavanı]: UEFA kupalarında COR_O/COR_U açılmamalı, yerel ligde güven %72'yi geçmemeli!
+    extra_total += 1
+    m4_cor = {
+        "mat": {(1, 1): 0.5, (1, 0): 0.5}, "tot_norm": 1.0,
+        "lam_h_struct": 1.25, "lam_a_struct": 1.15, "fav_is_home": True, "fav_val": -115, "d_weak": 18,
+        "p_struct_fav": 42.0, "p_fav_o15": 35, "p_fav_o25": 25, "p_dc_o15": 55, "p_team": 38,
+        "dq": {"grade": "A", "max_conf": 90, "badge": "🟢Veri:A", "mini": "🟢Q:A"},
+        "true_delta": {"valid": False, "d_am": 0, "d_prob": 0.0, "is_drift": False},
+        "spectrum": {"MS_O25": 48, "MS_U25": 52, "BTTS_YES": 48, "BTTS_NO": 52, "MS_O15": 68},
+        "odds_xray": {"cor_matrix_trap": False}
+    }
+    fr_cor = {"real_cor_sum": 12.6, "min_side_cor": 5.4, "cor_lambda": 12.4, "card_lambda": 3.4, "cor_p": 88, "card_p": 48, "wing_asym": False, "is_blowout": False, "inj_wing": False}
+    rd_cor_uefa = {"slug": "uefa.europa.conf", "af_odds": {"h_odd": 2.15, "o25_odd": 1.95, "u25_odd": 1.85}, "odds_api": {"bm_count": 10, "nv_h": 44.0, "nv_d": 28.0, "nv_a": 28.0, "nv_o25": 49.0}, "ref": {"verified": False}}
+    rd_cor_dom = {"slug": "eng.1", "af_odds": {"h_odd": 2.15, "o25_odd": 1.95, "u25_odd": 1.85}, "odds_api": {"bm_count": 10, "nv_h": 44.0, "nv_d": 28.0, "nv_a": 28.0, "nv_o25": 49.0}, "ref": {"verified": False}}
+    pk_uefa_c, _ = _select_best_autonomous_market("Freiburg", "Twente", True, "Freiburg", "1X", 55, 52, "FREI -115", -115, 2.5, m4_cor, fr_cor, "", "", "🏆 UEFA KONFERANS LİGİ", rd_cor_uefa)
+    pk_dom_c, cf_dom_c = _select_best_autonomous_market("Brentford", "Fulham", True, "Brentford", "1X", 55, 52, "BREN -115", -115, 2.5, m4_cor, fr_cor, "", "", "İNGİLTERE PREMIER LİG", rd_cor_dom)
+    uefa_ok = ("Korner" not in str(pk_uefa_c))
+    dom_ok = (("Korner" not in str(pk_dom_c)) or (int(cf_dom_c) <= 72))
+    if uefa_ok and dom_ok:
+        passed += 1
+    else:
+        failed_cases.append(f"M6416_UEFACornerBlockAndDomCapCheck(uefa={pk_uefa_c}, dom={pk_dom_c}:{cf_dom_c})")
+
     return passed, len(test_table) + extra_total, failed_cases
 # ==================== MODÜL 7A/8: 31 LİG/KUPA TARAYICI VE MAÇ İÇİ CANLI İSTATİSTİK OKUYUCU ====================
 _ACTIVE_LEAGUES = [
