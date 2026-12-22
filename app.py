@@ -4586,8 +4586,8 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
                 cand_min_cal = 99
             elif cal_p > 72:
                 cal_p = 72
-        # M6.4.16 O25 %64 GÜVEN TABANI: <=%63 bandındaki -10.35 Br sızıntısını keser
-        if mkt_t == "O25":
+        # M6.4.16 O25/U25/TEAM_O15 %64 GÜVEN TABANI: <=%63 bandındaki sızıntıyı keser
+        if mkt_t in ("O25", "U25", "TEAM_O15"):
             cand_min_cal = max(cand_min_cal, 64)
         # M6.4.16 ORTAM BAZLI CERRAHİ FİLTRE: UEFA (O25/CARD_U), İtalya Serie B (U35), Brezilya Serie A (U35/HT_U15)
         _lig_u = str(lig_adi).upper()
@@ -4597,6 +4597,21 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
             cand_min_cal = 99
         elif ("BREZİLYA" in _lig_u or "BREZILYA" in _lig_u) and mkt_t in ("U35", "HT_U15", "IY_U15"):
             cand_min_cal = 99
+        # M6.4.16 ORTAK KUPA MOTORU (UEFA + ZTK + 6 Yerel Kupa): Blowout'ta CARD_O kilit, çift maç/düşük veride yüksek eşik
+        _is_cup_m = str(slug or "").lower().strip() in ("uefa.champions","uefa.europa","uefa.europa.conf","conmebol.libertadores","tur.cup","esp.copa_del_rey","ger.dfb_pokal","ita.coppa_italia","eng.fa","eng.league_cup","fra.coupe_de_france","ned.cup","por.taca.portugal")
+        if _is_cup_m and mkt_t in ("CARD_O", "COR_O"):
+            _cup_heavy_fav = bool(fr.get("is_blowout") or abs(safe_int(fav_val, -130)) >= 320)
+            _cup_first_leg = any(k in str(fr.get("tans_lbl", "")).lower() for k in ("1. ayak", "ilk maç", "first leg", "leg 1"))
+            if mkt_t == "CARD_O":
+                if _cup_heavy_fav:
+                    cand_min_cal = 99
+                else:
+                    cand_min_cal = max(cand_min_cal, 68 if (_cup_first_leg or dq_grade == "C") else 66)
+            elif mkt_t == "COR_O" and "UEFA" not in _lig_u:
+                if abs(safe_int(fav_val, -130)) >= 400:
+                    cand_min_cal = 99
+                else:
+                    cand_min_cal = max(cand_min_cal, 70 if (_cup_first_leg or dq_grade == "C") else 68)
         if cal_p < cand_min_cal or ev_pct < cand_min_ev:
             rejected_watch.append((cal_p, pk_lbl, p_mod, p_mkt, w_saha_pct))
             continue
@@ -5974,6 +5989,30 @@ def run_ft_evaluator_self_test():
         passed += 1
     else:
         failed_cases.append(f"M6416_ConfFloor64(u25={pk_u25_low}, team={pk_team_low})")
+
+    # Test 61 [M6.4.16 Ortak Kupa Motoru]: ZTK & UEFA blowout CARD_O kilidi + Yerel Kupa COR_O %68 tabanı
+    extra_total += 1
+    fr_cup_bw = {"real_cor_sum": 9.5, "min_side_cor": 4.0, "cor_lambda": 9.5, "card_lambda": 4.8, "cor_p": 55, "card_p": 84, "wing_asym": False, "is_blowout": True, "inj_wing": False}
+    m4_cup_bw = {
+        "mat": {(3, 0): 0.45, (2, 0): 0.30, (2, 1): 0.15, (1, 0): 0.10}, "tot_norm": 1.0,
+        "lam_h_struct": 2.40, "lam_a_struct": 0.55, "fav_is_home": True, "fav_val": -450, "d_weak": 12,
+        "p_struct_fav": 75.0, "p_fav_o15": 70, "p_fav_o25": 40, "p_dc_o15": 72, "p_team": 70,
+        "dq": {"grade": "A", "max_conf": 90, "badge": "🟢Veri:A", "mini": "🟢Q:A"},
+        "true_delta": {"valid": False, "d_am": 0, "d_prob": 0.0, "is_drift": False},
+        "spectrum": {"MS_O25": 58, "MS_U25": 42, "MS_U35": 50, "BTTS_YES": 35, "BTTS_NO": 65, "MS_O15": 75, "CARD_O35": 84, "CARD_O45": 76},
+        "odds_xray": {"cor_matrix_trap": False}
+    }
+    rd_ztk_bw = {"slug": "tur.cup", "af_odds": {"h_odd": 1.22, "o25_odd": 1.55, "u25_odd": 2.40}, "odds_api": {"bm_count": 10, "nv_h": 76.0, "nv_d": 15.0, "nv_a": 9.0, "nv_o25": 58.0}, "ref": {"verified": True, "avg_cards": 5.2}}
+    rd_uefa_bw = {"slug": "uefa.champions", "af_odds": {"h_odd": 1.22, "o25_odd": 1.55, "u25_odd": 2.40}, "odds_api": {"bm_count": 10, "nv_h": 76.0, "nv_d": 15.0, "nv_a": 9.0, "nv_o25": 58.0}, "ref": {"verified": True, "avg_cards": 5.2}}
+    pk_ztk_bw, _ = _select_best_autonomous_market("Fenerbahçe", "Erzincanspor", True, "Fenerbahçe", "1X", 75, 72, "FB -450", -450, 2.5, m4_cup_bw, fr_cup_bw, "", "", "🏆 TÜRKİYE KUPASI", rd_ztk_bw)
+    pk_uefa_bw, _ = _select_best_autonomous_market("Real Madrid", "Salzburg", True, "Real Madrid", "1X", 75, 72, "RMA -450", -450, 2.5, m4_cup_bw, fr_cup_bw, "", "", "🏆 UEFA ŞAMPİYONLAR LİGİ", rd_uefa_bw)
+
+    ok_ztk_card = not ("Kart" in str(pk_ztk_bw) and "Üst" in str(pk_ztk_bw))
+    ok_uefa_card = not ("Kart" in str(pk_uefa_bw) and "Üst" in str(pk_uefa_bw))
+    if ok_ztk_card and ok_uefa_card:
+        passed += 1
+    else:
+        failed_cases.append(f"M6416_CupEngine(ztk={pk_ztk_bw}, uefa={pk_uefa_bw})")
 
     return passed, len(test_table) + extra_total, failed_cases
 # ==================== MODÜL 7A/8: 31 LİG/KUPA TARAYICI VE MAÇ İÇİ CANLI İSTATİSTİK OKUYUCU ====================
