@@ -237,7 +237,7 @@ def get_global_memory():
         "_calib_cache": {"count": -1, "factor": 1.0},
         "field_calib_state": {"count": -1, "lig_goal_mult": {}, "lig_cor_mult": {}, "lig_card_mult": {}, "mkt_w_model": {}, "lead_mkts": []},
         "_sb_last_pull": 0.0, "_sb_init_done": False, "sb_status": "⏳ Bekleniyor",
-        "odd_mode": "IDDAA_130", "lock_ht_picks": True,
+        "odd_mode": "IDDAA_142", "lock_ht_picks": True,
         "users_db": {}, "used_txids": set(),
         "base_w": 0, "base_t": 0, "base_ak_w": 0, "base_ak_t": 0, "base_ts": 0.0,
         "skipped_settle": {},
@@ -617,7 +617,7 @@ def save_persistent_store():
             raw_payload = {
                 "_store_ts": now_save_ts,
                 "_model_ver": MODEL_VERSION,
-                "odd_mode": MEM.get("odd_mode", "IDDAA_130"),
+                "odd_mode": MEM.get("odd_mode", "IDDAA_142"),
                 "lock_ht_picks": bool(MEM.get("lock_ht_picks", True)),
                 "af_team_xg_cache": dict(list(MEM.get("af_team_xg_cache", {}).items())[-180:]),
                 "af_daily_cache": {
@@ -2287,7 +2287,7 @@ MARKET_NATURAL_BASELINES = {
 }
 
 def is_iddaa_prop_league_open(slug="", lig_adi=""):
-    if MEM.get("odd_mode", "IDDAA_130") == "GLOBAL":
+    if MEM.get("odd_mode", "IDDAA_142") == "GLOBAL":
         return True
     s = str(slug or "").lower().strip()
     lu = str(lig_adi or "").upper()
@@ -2305,7 +2305,7 @@ def is_iddaa_prop_league_open(slug="", lig_adi=""):
         return True
     return False
 
-def _resolve_iddaa_open_lines(af_d, oa_d, ou_val, props_open, odd_mode="IDDAA_130", lig_adi="", card_lambda=4.0, cor_lambda=9.5):
+def _resolve_iddaa_open_lines(af_d, oa_d, ou_val, props_open, odd_mode="IDDAA_142", lig_adi="", card_lambda=4.0, cor_lambda=9.5):
     """
     M6.4.9 İddaa Gerçek Barem Çözücü:
     - İddaa'da yok hükmündeki @1.18-@1.24'lük 3.5 Gol Alt sığınaklarını kapatır (Avrupa oranı >= 1.52 şartı!).
@@ -2405,7 +2405,7 @@ def _resolve_iddaa_open_lines(af_d, oa_d, ou_val, props_open, odd_mode="IDDAA_13
 
 def is_banned_non_iddaa_market(pick_str, odd_mode=None):
     """İddaa bülteninde yer almayan Çifte Şans & Alt/Üst (1X&1.5Ü, X2&1.5Ü, 1X&3.5A vb.) birleşik pazarlarını %100 kilitler."""
-    mode = str(odd_mode or MEM.get("odd_mode", "IDDAA_130"))
+    mode = str(odd_mode or MEM.get("odd_mode", "IDDAA_142"))
     if mode == "GLOBAL":
         return False
     pk = str(pick_str or "")
@@ -2414,7 +2414,7 @@ def is_banned_non_iddaa_market(pick_str, odd_mode=None):
     return False
 
 def get_min_odd_threshold():
-    mode = str(MEM.get("odd_mode", "IDDAA_130"))
+    mode = str(MEM.get("odd_mode", "IDDAA_142"))
     if mode == "IDDAA_142":
         return 1.42
     if mode == "GLOBAL":
@@ -3036,11 +3036,11 @@ def compute_unit_a_bookmaker_script(h_name, a_name, is_home_fav, fav_val, ou_val
     elif not trap_info["side_trap"] and (p_fav_nv >= 55.0 or fav_ah_line <= -0.75):
         script_code = "2_0_FAV_DOM"
         script_conf = int(round(max(p_fav_nv, 57.0)))
-        pref_markets = ["WIN", "COMBO_WIN_O15", "TEAM_O15"] + (["DC_O15"] if str(MEM.get("odd_mode", "IDDAA_130")) == "GLOBAL" else [])
+        pref_markets = ["WIN", "COMBO_WIN_O15", "TEAM_O15"] + (["DC_O15"] if str(MEM.get("odd_mode", "IDDAA_142")) == "GLOBAL" else [])
     elif not trap_info["ou_trap"] and ((p_o25_nv >= 53.5 and (p_btts_nv >= 53.0 or p_btts_nv == 0.0)) or p_btts_nv >= 56.5 or cs_21 <= 8.6):
         script_code = "2_1_BTTS_OVER"
         script_conf = int(round(max(p_o25_nv, p_btts_nv, 57.0)))
-        pref_markets = ["BTTS_YES", "O25"] + (["DC_O15"] if str(MEM.get("odd_mode", "IDDAA_130")) == "GLOBAL" else [])
+        pref_markets = ["BTTS_YES", "O25"] + (["DC_O15"] if str(MEM.get("odd_mode", "IDDAA_142")) == "GLOBAL" else [])
     elif (p_u25_nv >= 54.5 or (0.0 < p_o25_nv <= 45.5) or (cs_11_00 <= 6.8 and p_o25_nv < 50.0)) and not trap_info["ou_trap"]:
         script_code = "1_0_TACTICAL_UNDER"
         script_conf = int(round(max(p_u25_nv, 100.0 - p_btts_nv if p_btts_nv > 12.0 else 56.0)))
@@ -3048,7 +3048,7 @@ def compute_unit_a_bookmaker_script(h_name, a_name, is_home_fav, fav_val, ou_val
     elif not trap_info["side_trap"] and p_fav_nv >= 49.0:
         script_code = "FAV_LEAN"
         script_conf = int(round(p_fav_nv))
-        pref_markets = (["DC_O15"] if str(MEM.get("odd_mode", "IDDAA_130")) == "GLOBAL" else ["COMBO_WIN_O15"]) + ["WIN", "TEAM_O15"]
+        pref_markets = (["DC_O15"] if str(MEM.get("odd_mode", "IDDAA_142")) == "GLOBAL" else ["COMBO_WIN_O15"]) + ["WIN", "TEAM_O15"]
 
     if script_code == "3_1_FAV_OPEN" and "COMBO_WIN_O25" not in pref_markets:
         pref_markets = list(pref_markets) + ["COMBO_WIN_O25"]
@@ -3064,7 +3064,7 @@ def compute_unit_a_bookmaker_script(h_name, a_name, is_home_fav, fav_val, ou_val
     if syn_tg15 >= 53.0: synthetic_cands[f"{fav_team} Takım Golü 1.5 Üst"] = syn_tg15
     if syn_combo15 >= 50.0: synthetic_cands[f"{fav_team} Kazanır & 1.5 Gol Üst"] = syn_combo15
     if syn_combo25 >= 48.0 and p_fav_nv >= 64.0: synthetic_cands[f"{fav_team} Kazanır & 2.5 Gol Üst"] = syn_combo25
-    if str(MEM.get("odd_mode", "IDDAA_130")) == "GLOBAL" and syn_dco15 >= 60.0 and p_fav_nv < 68.0:
+    if str(MEM.get("odd_mode", "IDDAA_142")) == "GLOBAL" and syn_dco15 >= 60.0 and p_fav_nv < 68.0:
         synthetic_cands[f"{dc_lbl} & 1.5 Gol Üst"] = syn_dco15
 
     # M6.4.9 BİRİM-A BAĞIMSIZ KORNER & KART ORAN RÖNTGENİ KANALI
@@ -3873,13 +3873,13 @@ def compute_unit_b_field_script(m4, fr, spec, is_home_fav, fav_team=""):
         pref_open_b = ["COMBO_WIN_O15", "COMBO_WIN_O25", "TEAM_O15", "O25", "WIN"] if is_heavy_blowout_b else ["COMBO_WIN_O15", "TEAM_O15", "O25", "BTTS_YES", "WIN"]
         sc_b, cf_b, pref_b = "3_1_FAV_OPEN", max(p_o25, p_team), pref_open_b
     elif fav_lam >= 1.65 and (fav_lam - dog_lam) >= 0.52 and p_fav_st >= 51.0:
-        sc_b, cf_b, pref_b = "2_0_FAV_DOM", int(round(max(p_fav_st, p_team))), ["WIN", "COMBO_WIN_O15", "TEAM_O15"] + (["DC_O15"] if str(MEM.get("odd_mode", "IDDAA_130")) == "GLOBAL" else [])
+        sc_b, cf_b, pref_b = "2_0_FAV_DOM", int(round(max(p_fav_st, p_team))), ["WIN", "COMBO_WIN_O15", "TEAM_O15"] + (["DC_O15"] if str(MEM.get("odd_mode", "IDDAA_142")) == "GLOBAL" else [])
     elif (dog_lam >= 1.12 and fav_lam >= 1.25 and p_btts >= 55) or (tot_lam >= 2.85 and p_o25 >= 55):
-        sc_b, cf_b, pref_b = "2_1_BTTS_OVER", max(p_btts, p_o25), ["BTTS_YES", "O25"] + (["DC_O15"] if str(MEM.get("odd_mode", "IDDAA_130")) == "GLOBAL" else [])
+        sc_b, cf_b, pref_b = "2_1_BTTS_OVER", max(p_btts, p_o25), ["BTTS_YES", "O25"] + (["DC_O15"] if str(MEM.get("odd_mode", "IDDAA_142")) == "GLOBAL" else [])
     elif tot_lam <= 2.38 and p_u25 >= 54:
         sc_b, cf_b, pref_b = "1_0_TACTICAL_UNDER", p_u25, ["U25", "BTTS_NO", "U35"]
     elif p_fav_st >= 48.0 and fav_lam >= 1.45:
-        sc_b, cf_b, pref_b = "FAV_LEAN", int(round(p_fav_st + 7)), (["DC_O15"] if str(MEM.get("odd_mode", "IDDAA_130")) == "GLOBAL" else ["COMBO_WIN_O15"]) + ["WIN", "TEAM_O15"]
+        sc_b, cf_b, pref_b = "FAV_LEAN", int(round(p_fav_st + 7)), (["DC_O15"] if str(MEM.get("odd_mode", "IDDAA_142")) == "GLOBAL" else ["COMBO_WIN_O15"]) + ["WIN", "TEAM_O15"]
     else:
         sc_b, cf_b, pref_b = "BALANCED", 52, []
 
@@ -3903,7 +3903,7 @@ def compute_unit_b_field_script(m4, fr, spec, is_home_fav, fav_team=""):
     if p_fav_o15 >= 49: unit_b_cands[f"{ft_lbl} Kazanır & 1.5 Gol Üst"] = float(p_fav_o15)
     if p_fav_o25 >= 46 and p_fav_st >= 58.0: unit_b_cands[f"{ft_lbl} Kazanır & 2.5 Gol Üst"] = float(p_fav_o25)
     if p_team >= 52 and fav_lam >= 1.58: unit_b_cands[f"{ft_lbl} Takım Golü 1.5 Üst"] = float(p_team)
-    if str(MEM.get("odd_mode", "IDDAA_130")) == "GLOBAL" and p_dc_o15 >= 61 and not fr.get("is_blowout"):
+    if str(MEM.get("odd_mode", "IDDAA_142")) == "GLOBAL" and p_dc_o15 >= 61 and not fr.get("is_blowout"):
         unit_b_cands[f"{dc_lbl} & 1.5 Gol Üst"] = float(p_dc_o15)
     if p_o25 >= 52: unit_b_cands["Maç 2.5 Gol Üst"] = float(p_o25)
     if p_u25 >= 53: unit_b_cands["Maç 2.5 Gol Alt"] = float(p_u25)
@@ -3978,7 +3978,7 @@ def evaluate_script_compatibility(script_a, script_b, trap_info=None):
     pair = {sa, sb}
     if pair == {"2_1_BTTS_OVER", "3_1_FAV_OPEN"}:
         return {"state": "COMPATIBLE_BRIDGE", "badge": "⚖️GollüMutabakat(A+B)", "bridge_mkts": ["O25", "BTTS_YES", "TEAM_O15", "COMBO_WIN_O15"], "bonus": b_br}
-    is_glob_m = (str(MEM.get("odd_mode", "IDDAA_130")) == "GLOBAL")
+    is_glob_m = (str(MEM.get("odd_mode", "IDDAA_142")) == "GLOBAL")
     if pair in ({"2_0_FAV_DOM", "3_1_FAV_OPEN"}, {"2_0_FAV_DOM", "FAV_LEAN"}, {"3_1_FAV_OPEN", "FAV_LEAN"}):
         br_fav = ["WIN", "COMBO_WIN_O15", "TEAM_O15", "O25"] + (["DC_O15"] if is_glob_m else ["COMBO_WIN_O25"])
         return {"state": "COMPATIBLE_BRIDGE", "badge": "⚖️FavoriMutabakat(A+B)", "bridge_mkts": br_fav, "bonus": b_br}
@@ -4244,7 +4244,7 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
     m4["r_data_ref"] = {"odds_3way": (r_data or {}).get("odds_3way")}
     slug = str((r_data or {}).get("slug") or "")
     props_open = is_iddaa_prop_league_open(slug, lig_adi)
-    odd_mode = str(MEM.get("odd_mode", "IDDAA_130"))
+    odd_mode = str(MEM.get("odd_mode", "IDDAA_142"))
     min_tr_odd = get_min_odd_threshold()
     dq_grade = str((m4.get("dq") or {}).get("grade") or "B")
     dq_max = safe_int((m4.get("dq") or {}).get("max_conf"), 88)
@@ -4725,7 +4725,7 @@ def _compute_pick_specific_value(pick, conf, m4, ou_val):
 
     direct_odd_val = _lookup_direct_market_odd(pk, af_odds, oa_d, fav_is_h, r_data=m4.get("r_data_ref"), allow_synthetic=False)
     syn_odd_val = _lookup_direct_market_odd(pk, af_odds, oa_d, fav_is_h, r_data=m4.get("r_data_ref"), allow_synthetic=True) if direct_odd_val <= 1.04 else 0.0
-    odd_mode = str(MEM.get("odd_mode", "IDDAA_130"))
+    odd_mode = str(MEM.get("odd_mode", "IDDAA_142"))
     tr_odd = estimate_iddaa_odd(pk, direct_odd_val if direct_odd_val > 1.04 else syn_odd_val, p_cal * 100.0)
 
     if odd_mode != "GLOBAL":
@@ -4846,7 +4846,7 @@ def evaluate_pre_match(h_name, a_name, h_abbr, a_abbr, h_mom, a_mom, disp_odd, f
             r_data["odds_api"] = oa_info
     slug_pre = str((r_data or {}).get("slug") or "")
     props_open_pre = is_iddaa_prop_league_open(slug_pre, lig_adi)
-    open_lines = _resolve_iddaa_open_lines(af_info, oa_info, ou_val, props_open_pre, str(MEM.get("odd_mode", "IDDAA_130")), lig_adi, fr["card_lambda"], fr["cor_lambda"])
+    open_lines = _resolve_iddaa_open_lines(af_info, oa_info, ou_val, props_open_pre, str(MEM.get("odd_mode", "IDDAA_142")), lig_adi, fr["card_lambda"], fr["cor_lambda"])
 
     cor_line = open_lines.get("cor_over_line") or ("9.5 Korner Üst" if any(k in str(lig_adi).upper() for k in ("PREMIER", "İSKOÇYA", "EFL")) else "8.5 Korner Üst")
     card_line = open_lines.get("card_over_line") or ("4.5 Kart Üst" if fr["card_lambda"] >= 4.35 else "3.5 Kart Üst")
@@ -5426,7 +5426,7 @@ def run_ft_evaluator_self_test():
 
     # Test 28: IDDAA_130 modunda minimum oran eşiği tam 1.30 olmalı
     extra_total += 1
-    prev_m = MEM.get("odd_mode", "IDDAA_130")
+    prev_m = MEM.get("odd_mode", "IDDAA_142")
     MEM["odd_mode"] = "IDDAA_130"
     thr_ok = (abs(get_min_odd_threshold() - 1.30) < 0.001)
     MEM["odd_mode"] = prev_m
@@ -5547,7 +5547,7 @@ def run_ft_evaluator_self_test():
 
     # Test 35: M6.4.9 İddaa Modlarında (IDDAA_130 / IDDAA_142) 1X & 1.5Ü ve X2 & 1.5Ü (DC_O15) Ana ve Yan Tercihten %100 Yasaklanmalı!
     extra_total += 1
-    prev_m35 = MEM.get("odd_mode", "IDDAA_130")
+    prev_m35 = MEM.get("odd_mode", "IDDAA_142")
     MEM["odd_mode"] = "IDDAA_130"
     m4_gir = {
         "mat": {(2, 0): 0.4, (1, 1): 0.35, (1, 0): 0.25}, "tot_norm": 1.0,
@@ -7482,7 +7482,7 @@ def render_x_and_telegram_command_center():
         st.markdown(f"<a href='https://twitter.com/intent/tweet?text={urllib.parse.quote(t_pre)}' target='_blank' style='display:block;text-align:center;background:#f0b90b;color:#000;padding:7px;border-radius:6px;font-weight:800;text-decoration:none;'>🐦 Maç Önü X'te Paylaş</a>", unsafe_allow_html=True)
 
 if st.session_state.get("patron_unlocked"):
-    curr_odd_mode = str(MEM.get("odd_mode", "IDDAA_130"))
+    curr_odd_mode = str(MEM.get("odd_mode", "IDDAA_142"))
     st.markdown(f"## 👑 PATRON M6.4.10 ÇİFT BİRİMLİ MUTABAKAT & ÖZ-KALİBRE KOMUTA MERKEZİ *(Cihaz: `{my_dev_id}` • Bulut: `{MEM.get('sb_status','Aktif')}` • Mod: `{curr_odd_mode}`)*")
 
     mode_options = {
@@ -7498,7 +7498,7 @@ if st.session_state.get("patron_unlocked"):
         horizontal=True,
         key="patron_odd_mode_selector"
     )
-    chosen_mode = rev_mode_map.get(sel_label, "IDDAA_130")
+    chosen_mode = rev_mode_map.get(sel_label, "IDDAA_142")
     curr_ht_lock = bool(MEM.get("lock_ht_picks", True))
     new_ht_lock = st.checkbox(
         "🔒 Maç Önü İlk Yarı (İY 0.5Ü / İY 1.5A) Bahislerini Kilitle (Sadece 90 Dk Tam Maç & Gerçek İddaa Baremleri)",
