@@ -4586,6 +4586,9 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
                 cand_min_cal = 99
             elif cal_p > 72:
                 cal_p = 72
+        # M6.4.16 O25 %64 GÜVEN TABANI: <=%63 bandındaki -10.35 Br sızıntısını keser
+        if mkt_t == "O25":
+            cand_min_cal = max(cand_min_cal, 64)
         # M6.4.16 UEFA KORNER KİLİDİ & GÜVEN TAVANI: UEFA kupalarında COR_O/COR_U ana seçim kapatılır, yerel liglerde tavan %72 yapılır
         if mkt_t in ("COR_O", "COR_U"):
             if "UEFA" in str(lig_adi).upper():
