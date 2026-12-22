@@ -6179,85 +6179,81 @@ def _count_real_match_cards(comp, h_c, a_c, r_data=None, return_validity=False):
 def _fetch_single_league_sb(item):
     slug, lig_adi, kademe = item
     now_d = datetime.now(TR_TZ)
-    # M6.4.16 ZTK (tur.cup) API-FOOTBALL KÖPRÜSÜ: league=206 (bugün+yarın) + date fallback + boş önbellek koruması
+    # M6.4.16 ZTK (tur.cup) LIVESCORE KÖPRÜSÜ: anahtarsız/kotasız bugün + yarın + boş önbellek koruması
     if slug == "tur.cup":
         _ztk_c = MEM.setdefault("tur_cup_af_cache", {})
         _today_iso = now_d.strftime("%Y-%m-%d")
-        _tom_iso = (now_d + timedelta(days=1)).strftime("%Y-%m-%d")
         if time.time() - safe_float(_ztk_c.get("ts"), 0.0) < 900.0 and _ztk_c.get("day") == _today_iso and _ztk_c.get("events"):
             return slug, lig_adi, kademe, _ztk_c["events"]
         _ztk_evs = []
-        if API_FOOTBALL_KEY:
-            _season_y = now_d.year if now_d.month >= 7 else now_d.year - 1
-            _hdr = {"x-apisports-key": API_FOOTBALL_KEY}
-            _raw_items = []
-            try:
-                _rj, _ = _af_free_tier_guarded_get(
-                    f"https://v3.football.api-sports.io/fixtures?league=206&season={_season_y}&from={_today_iso}&to={_tom_iso}&timezone=Europe/Istanbul",
-                    headers=_hdr, timeout=4.0, is_priority=True
+        _seen_eids = set()
+        _ls_hdr = {"User-Agent": "Mozilla/5.0"}
+        try:
+            for _off in (0, 1):
+                _d_obj = now_d + timedelta(days=_off)
+                _d_ymd = _d_obj.strftime("%Y%m%d")
+                _d_iso = _d_obj.strftime("%Y-%m-%d")
+                _r = HTTP_SESSION.get(
+                    f"https://prod-public-api.livescore.com/v1/api/app/date/soccer/{_d_ymd}/3?MD=1",
+                    headers=_ls_hdr, timeout=5.0
                 )
-                if isinstance(_rj, dict):
-                    _raw_items = _rj.get("response") or []
-                    if _rj.get("errors"):
-                        MEM["tur_cup_debug"] = str(_rj.get("errors"))[:160]
-                if not _raw_items:
-                    _rj2, _ = _af_free_tier_guarded_get(
-                        f"https://v3.football.api-sports.io/fixtures?date={_today_iso}&timezone=Europe/Istanbul",
-                        headers=_hdr, timeout=4.0, is_priority=True
-                    )
-                    if isinstance(_rj2, dict):
-                        for _it in (_rj2.get("response") or []):
-                            _lg = _it.get("league") or {}
-                            if safe_int(_lg.get("id"), 0) == 206 or (str(_lg.get("country") or "").lower() == "turkey" and "cup" in str(_lg.get("name") or "").lower()):
-                                _raw_items.append(_it)
-                        if _rj2.get("errors"):
-                            MEM["tur_cup_debug"] = str(_rj2.get("errors"))[:160]
-                for _it in _raw_items:
-                    _fx = _it.get("fixture") or {}
-                    _tms = _it.get("teams") or {}
-                    _gls = _it.get("goals") or {}
-                    _fid = _fx.get("id")
-                    _h = _tms.get("home") or {}
-                    _a = _tms.get("away") or {}
-                    _hn = str(_h.get("name") or "").strip()
-                    _an = str(_a.get("name") or "").strip()
-                    if not (_fid and _hn and _an):
+                if _r.status_code != 200:
+                    continue
+                for _st in (_r.json().get("Stages") or []):
+                    _cnm = str(_st.get("Cnm") or "").lower()
+                    _snm = str(_st.get("Snm") or "").lower()
+                    if not (("turk" in _cnm or "türk" in _cnm) and ("cup" in _snm or "kup" in _snm)):
                         continue
-                    _st_s = str((_fx.get("status") or {}).get("short") or "NS").upper().strip()
-                    _el = safe_int((_fx.get("status") or {}).get("elapsed"), 0)
-                    if _st_s in ("FT", "AET", "PEN"):
-                        _state, _comp = "post", True
-                    elif _st_s in ("1H", "HT", "2H", "ET", "BT", "P", "LIVE"):
-                        _state, _comp = "in", False
-                    else:
-                        _state, _comp = "pre", False
-                    _st_obj = {
-                        "displayClock": f"{_el}'" if _el > 0 else "0'",
-                        "type": {"state": _state, "completed": _comp, "shortDetail": _st_s}
-                    }
-                    _hs = "0" if _gls.get("home") is None else str(_gls.get("home"))
-                    _as = "0" if _gls.get("away") is None else str(_gls.get("away"))
-                    _ev_dt = str(_fx.get("date") or f"{_today_iso}T17:00:00+03:00")
-                    _ztk_evs.append({
-                        "id": f"af_{_fid}",
-                        "date": _ev_dt,
-                        "name": f"{_hn} vs {_an}",
-                        "status": _st_obj,
-                        "competitions": [{
-                            "id": f"af_{_fid}",
+                    for _ev in (_st.get("Events") or []):
+                        _eid = str(_ev.get("Eid") or "").strip()
+                        if not _eid or _eid in _seen_eids:
+                            continue
+                        _t1 = (_ev.get("T1") or [{}])[0]
+                        _t2 = (_ev.get("T2") or [{}])[0]
+                        _hn = str(_t1.get("Nm") or "").strip()
+                        _an = str(_t2.get("Nm") or "").strip()
+                        if not (_hn and _an):
+                            continue
+                        _seen_eids.add(_eid)
+                        _eps = str(_ev.get("Eps") or "NS").strip()
+                        _eps_u = _eps.upper()
+                        if _eps_u in ("FT", "AET", "AP", "PEN"):
+                            _state, _comp = "post", True
+                        elif _eps_u in ("NS", "POSTP.", "CANC.", "ABAN.", ""):
+                            _state, _comp = "pre", False
+                        else:
+                            _state, _comp = "in", False
+                        _esd = str(_ev.get("Esd") or "")
+                        if len(_esd) >= 14 and _esd[:14].isdigit():
+                            _ev_dt = f"{_esd[0:4]}-{_esd[4:6]}-{_esd[6:8]}T{_esd[8:10]}:{_esd[10:12]}:{_esd[12:14]}+03:00"
+                        else:
+                            _ev_dt = f"{_d_iso}T17:00:00+03:00"
+                        _hs = str(_ev.get("Tr1") if _ev.get("Tr1") not in (None, "") else "0")
+                        _as = str(_ev.get("Tr2") if _ev.get("Tr2") not in (None, "") else "0")
+                        _st_obj = {
+                            "displayClock": _eps if "'" in _eps else ("HT" if _eps_u == "HT" else "0'"),
+                            "type": {"state": _state, "completed": _comp, "shortDetail": _eps_u or "NS"}
+                        }
+                        _ztk_evs.append({
+                            "id": f"ls_{_eid}",
                             "date": _ev_dt,
+                            "name": f"{_hn} vs {_an}",
                             "status": _st_obj,
-                            "odds": [],
-                            "competitors": [
-                                {"homeAway": "home", "id": str(_h.get("id") or ""), "score": _hs, "team": {"id": str(_h.get("id") or ""), "displayName": _hn, "name": _hn, "abbreviation": _hn[:3].upper()}},
-                                {"homeAway": "away", "id": str(_a.get("id") or ""), "score": _as, "team": {"id": str(_a.get("id") or ""), "displayName": _an, "name": _an, "abbreviation": _an[:3].upper()}},
-                            ]
-                        }]
-                    })
-                if _ztk_evs:
-                    _ztk_c.update({"ts": time.time(), "day": _today_iso, "events": _ztk_evs})
-            except Exception as _e:
-                MEM["tur_cup_debug"] = str(_e)[:160]
+                            "competitions": [{
+                                "id": f"ls_{_eid}",
+                                "date": _ev_dt,
+                                "status": _st_obj,
+                                "odds": [],
+                                "competitors": [
+                                    {"homeAway": "home", "id": str(_t1.get("ID") or ""), "score": _hs, "team": {"id": str(_t1.get("ID") or ""), "displayName": _hn, "name": _hn, "abbreviation": _hn[:3].upper()}},
+                                    {"homeAway": "away", "id": str(_t2.get("ID") or ""), "score": _as, "team": {"id": str(_t2.get("ID") or ""), "displayName": _an, "name": _an, "abbreviation": _an[:3].upper()}},
+                                ]
+                            }]
+                        })
+            if _ztk_evs:
+                _ztk_c.update({"ts": time.time(), "day": _today_iso, "events": _ztk_evs})
+        except Exception as _e:
+            MEM["tur_cup_debug"] = str(_e)[:160]
         return slug, lig_adi, kademe, _ztk_evs
     today_str = now_d.strftime("%Y%m%d")
     yest_str = (now_d - timedelta(days=1)).strftime("%Y%m%d")
