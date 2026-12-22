@@ -5940,6 +5940,41 @@ def run_ft_evaluator_self_test():
     else:
         failed_cases.append(f"M6416_SurgicalFilters(u_o25={pk_u_o25}, u_cardu={pk_u_cardu}, sb={pk_sb_u35}, br={pk_br_u35})")
 
+    # Test 60 [M6.4.16 U25 & TEAM_O15 %64 Güven Tabanı]: <%64 güvende U25 ve TEAM_O15 ana seçim engeli
+    extra_total += 1
+    fr_floor = {"real_cor_sum": 8.0, "min_side_cor": 3.5, "cor_lambda": 8.0, "card_lambda": 3.5, "cor_p": 45, "card_p": 45, "wing_asym": False, "is_blowout": False, "inj_wing": False}
+    m4_u25_low = {
+        "mat": {(1, 0): 0.32, (1, 1): 0.28, (2, 1): 0.25, (0, 0): 0.15}, "tot_norm": 1.0,
+        "lam_h_struct": 1.15, "lam_a_struct": 1.05, "fav_is_home": True, "fav_val": -115, "d_weak": 20,
+        "p_struct_fav": 40.0, "p_fav_o15": 35, "p_fav_o25": 15, "p_dc_o15": 48, "p_team": 35,
+        "dq": {"grade": "A", "max_conf": 90, "badge": "🟢Veri:A", "mini": "🟢Q:A"},
+        "true_delta": {"valid": False, "d_am": 0, "d_prob": 0.0, "is_drift": False},
+        "spectrum": {"MS_O25": 40, "MS_U25": 60, "MS_U35": 58, "BTTS_YES": 48, "BTTS_NO": 52, "MS_O15": 55},
+        "odds_xray": {"cor_matrix_trap": False}
+    }
+    rd_u25_low = {"slug": "eng.2", "af_odds": {"h_odd": 2.25, "o25_odd": 2.15, "u25_odd": 1.70}, "odds_api": {"bm_count": 10, "nv_h": 40.0, "nv_d": 30.0, "nv_a": 30.0, "nv_o25": 42.0}, "ref": {"verified": False}}
+    pk_u25_low, _ = _select_best_autonomous_market("Stoke", "Millwall", True, "Stoke", "1X", 50, 48, "STO -115", -115, 2.5, m4_u25_low, fr_floor, "", "", "İNGİLTERE CHAMPIONSHIP", rd_u25_low)
+
+    m4_team_low = {
+        "mat": {(2, 1): 0.30, (2, 0): 0.30, (1, 1): 0.25, (1, 0): 0.15}, "tot_norm": 1.0,
+        "lam_h_struct": 1.65, "lam_a_struct": 0.95, "fav_is_home": True, "fav_val": -145, "d_weak": 18,
+        "p_struct_fav": 52.0, "p_fav_o15": 60, "p_fav_o25": 30, "p_dc_o15": 55, "p_team": 60,
+        "dq": {"grade": "A", "max_conf": 90, "badge": "🟢Veri:A", "mini": "🟢Q:A"},
+        "true_delta": {"valid": False, "d_am": 0, "d_prob": 0.0, "is_drift": False},
+        "spectrum": {"MS_O25": 52, "MS_U25": 48, "MS_U35": 55, "BTTS_YES": 48, "BTTS_NO": 52, "MS_O15": 58},
+        "odds_xray": {"cor_matrix_trap": False}
+    }
+    rd_team_low = {"slug": "eng.2", "af_odds": {"h_odd": 1.75, "o25_odd": 1.90, "u25_odd": 1.90}, "odds_api": {"bm_count": 10, "nv_h": 54.0, "nv_d": 25.0, "nv_a": 21.0, "nv_o25": 52.0}, "ref": {"verified": False}}
+    pk_team_low, _ = _select_best_autonomous_market("Sheffield Utd", "Southampton", True, "Sheffield Utd", "1X", 55, 52, "SHU -145", -145, 2.5, m4_team_low, fr_floor, "", "", "İNGİLTERE CHAMPIONSHIP", rd_team_low)
+
+    ok_u25_floor = not ("2.5" in str(pk_u25_low) and ("Alt" in str(pk_u25_low) or "A" in str(pk_u25_low)))
+    ok_team_floor = "Takım Golü" not in str(pk_team_low)
+
+    if ok_u25_floor and ok_team_floor:
+        passed += 1
+    else:
+        failed_cases.append(f"M6416_ConfFloor64(u25={pk_u25_low}, team={pk_team_low})")
+
     return passed, len(test_table) + extra_total, failed_cases
 # ==================== MODÜL 7A/8: 31 LİG/KUPA TARAYICI VE MAÇ İÇİ CANLI İSTATİSTİK OKUYUCU ====================
 _ACTIVE_LEAGUES = [
