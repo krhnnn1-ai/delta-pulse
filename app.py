@@ -4586,6 +4586,12 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
                 cand_min_cal = 99
             elif cal_p > 72:
                 cal_p = 72
+        # M6.4.16 UEFA KORNER KİLİDİ & GÜVEN TAVANI: UEFA kupalarında COR_O/COR_U ana seçim kapatılır, yerel liglerde tavan %72 yapılır
+        if mkt_t in ("COR_O", "COR_U"):
+            if "UEFA" in str(lig_adi).upper():
+                cand_min_cal = 99
+            elif cal_p > 72:
+                cal_p = 72
         if cal_p < cand_min_cal or ev_pct < cand_min_ev:
             rejected_watch.append((cal_p, pk_lbl, p_mod, p_mkt, w_saha_pct))
             continue
