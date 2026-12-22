@@ -5808,6 +5808,25 @@ def run_ft_evaluator_self_test():
     else:
         failed_cases.append("M6410_EmptyCompletenessAndVerCompCheck")
 
+    # Test 56 [M6.4.16 RLM Ters Piyasa Kalkanı]: Favoride -4.0%p ve üzeri gevşeme varsa (Trabzonspor -4.8%p) taraf bahsi açılmamalı!
+    extra_total += 1
+    m4_rlm = {
+        "mat": {(2, 1): 0.6, (2, 0): 0.4}, "tot_norm": 1.0,
+        "lam_h_struct": 2.02, "lam_a_struct": 1.05, "fav_is_home": True, "fav_val": -170, "d_weak": 11,
+        "p_struct_fav": 62.0, "p_fav_o15": 58, "p_fav_o25": 42, "p_dc_o15": 70, "p_team": 58,
+        "dq": {"grade": "A", "max_conf": 90, "badge": "🟢Veri:A", "mini": "🟢Q:A"},
+        "true_delta": {"valid": True, "d_am": 40, "d_prob": -4.8, "is_drift": True},
+        "spectrum": {"MS_O25": 55, "MS_U25": 45, "BTTS_YES": 52, "BTTS_NO": 48, "MS_O15": 78},
+        "odds_xray": {"cor_matrix_trap": False}
+    }
+    fr_rlm = {"real_cor_sum": 9.0, "min_side_cor": 3.5, "cor_lambda": 9.0, "card_lambda": 3.8, "cor_p": 50, "card_p": 50, "wing_asym": False, "is_blowout": False, "inj_wing": False}
+    rd_rlm = {"slug": "tur.1", "af_odds": {"h_odd": 1.51, "o25_odd": 1.85, "u25_odd": 1.95}, "odds_api": {"bm_count": 9, "nv_h": 64.0, "nv_d": 21.0, "nv_a": 15.0, "eu_h": 64.0, "uk_h": 64.0, "us_h": 64.0, "au_h": 64.0, "nv_o25": 54.0}, "ref": {"verified": False}}
+    pk_rlm, _ = _select_best_autonomous_market("Trabzonspor", "Kocaelispor", True, "Trabzonspor", "1X", 82, 78, "TRAB -170 ⚠️Δ+40(-4.8%p)", -170, 2.5, m4_rlm, fr_rlm, "", "", "TÜRKİYE SÜPER LİG", rd_rlm)
+    if "Trabzonspor Kazanır" not in str(pk_rlm):
+        passed += 1
+    else:
+        failed_cases.append(f"M6416_RLMShieldBlockCheck({pk_rlm})")
+
     return passed, len(test_table) + extra_total, failed_cases
 # ==================== MODÜL 7A/8: 31 LİG/KUPA TARAYICI VE MAÇ İÇİ CANLI İSTATİSTİK OKUYUCU ====================
 _ACTIVE_LEAGUES = [
