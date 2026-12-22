@@ -657,7 +657,7 @@ def save_persistent_store():
             # M6.4.16 JSON DİYETİ: Biten maçlardan ağır roster_data/m4.mat temizlenir, eski locked_picks budanır
             _fc_raw = raw_payload.get("finished_cache") or {}
             _fc_slim = {}
-            _m4_keep = ("p_model", "p_market", "w_saha_pct", "spectrum", "dq", "top2_pick", "watch_pick", "lam_h_struct", "lam_a_struct", "fav_is_home", "fav_val", "p_struct_fav", "odds_xray")
+            _m4_keep = ("p_model", "p_market", "w_saha_pct", "spectrum", "dq", "top2_pick", "watch_pick", "lam_h_struct", "lam_a_struct", "fav_is_home", "fav_val", "p_struct_fav", "odds_xray", "est_score")
             for _fk, _fv in _fc_raw.items():
                 if isinstance(_fv, dict):
                     _nv = {kk: vv for kk, vv in _fv.items() if kk != "roster_data"}
