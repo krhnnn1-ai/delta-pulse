@@ -4577,6 +4577,9 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
 
         if mkt_t not in ("COMBO_WIN_O25", "O35", "COR_O", "COR_U", "CARD_O", "CARD_U"):
             cand_min_cal = max(cand_min_cal, 60)
+        # M6.4.16 RLM (TERS PİYASA) KALKANI: Favoride -4.0%p ve üzeri gevşeme varsa (örn: Trabzonspor -4.8%p) taraf bahsi maç önü açılmaz, Canlı Pusu'ya aktarılır
+        if disp_drift_pct <= -4.0 and mkt_t in ("WIN", "COMBO_WIN_O15", "COMBO_WIN_O25"):
+            cand_min_cal = 99
         if cal_p < cand_min_cal or ev_pct < cand_min_ev:
             rejected_watch.append((cal_p, pk_lbl, p_mod, p_mkt, w_saha_pct))
             continue
