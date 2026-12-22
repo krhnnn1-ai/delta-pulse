@@ -5901,6 +5901,45 @@ def run_ft_evaluator_self_test():
     else:
         failed_cases.append(f"M6416_O25Floor64Check(low={pk_o25_low}, hi={pk_o25_hi}:{cf_o25_hi})")
 
+    # Test 59 [M6.4.16 Ortam Bazlı Cerrahi Filtreler]: UEFA (O25/CARD_U), İtalya Serie B (U35), Brezilya Serie A (U35/HT_U15) engelleri
+    extra_total += 1
+    fr_surg = {"real_cor_sum": 8.5, "min_side_cor": 3.5, "cor_lambda": 8.5, "card_lambda": 2.1, "cor_p": 45, "card_p": 86, "wing_asym": False, "is_blowout": False, "inj_wing": False}
+    m4_o25_uefa = {
+        "mat": {(2, 1): 0.45, (2, 2): 0.30, (3, 1): 0.25}, "tot_norm": 1.0,
+        "lam_h_struct": 1.95, "lam_a_struct": 1.55, "fav_is_home": True, "fav_val": -115, "d_weak": 18,
+        "p_struct_fav": 44.0, "p_fav_o15": 48, "p_fav_o25": 35, "p_dc_o15": 60, "p_team": 45,
+        "dq": {"grade": "A", "max_conf": 90, "badge": "🟢Veri:A", "mini": "🟢Q:A"},
+        "true_delta": {"valid": False, "d_am": 0, "d_prob": 0.0, "is_drift": False},
+        "spectrum": {"MS_O25": 72, "MS_U25": 28, "MS_U35": 40, "BTTS_YES": 50, "BTTS_NO": 50, "MS_O15": 86},
+        "odds_xray": {"cor_matrix_trap": False}
+    }
+    rd_uefa = {"slug": "uefa.champions", "af_odds": {"h_odd": 2.15, "o25_odd": 1.55, "u25_odd": 2.40}, "odds_api": {"bm_count": 10, "nv_h": 44.0, "nv_d": 28.0, "nv_a": 28.0, "nv_o25": 70.0}, "ref": {"verified": False}}
+    pk_u_o25, _ = _select_best_autonomous_market("Real Madrid", "Bayern", True, "Real Madrid", "1X", 55, 52, "RMA -115", -115, 2.5, m4_o25_uefa, fr_surg, "", "", "🏆 UEFA ŞAMPİYONLAR LİGİ", rd_uefa)
+
+    m4_low_goal = {
+        "mat": {(1, 0): 0.40, (0, 0): 0.35, (1, 1): 0.25}, "tot_norm": 1.0,
+        "lam_h_struct": 0.90, "lam_a_struct": 0.80, "fav_is_home": True, "fav_val": -115, "d_weak": 20,
+        "p_struct_fav": 42.0, "p_fav_o15": 25, "p_fav_o25": 10, "p_dc_o15": 40, "p_team": 25,
+        "dq": {"grade": "A", "max_conf": 90, "badge": "🟢Veri:A", "mini": "🟢Q:A"},
+        "true_delta": {"valid": False, "d_am": 0, "d_prob": 0.0, "is_drift": False},
+        "spectrum": {"MS_O25": 28, "MS_U25": 72, "MS_U35": 86, "BTTS_YES": 32, "BTTS_NO": 68, "MS_O15": 54, "HT_U15": 82},
+        "odds_xray": {"cor_matrix_trap": False}
+    }
+    rd_low = {"slug": "ita.2", "af_odds": {"h_odd": 2.25, "o25_odd": 2.45, "u25_odd": 1.55}, "odds_api": {"bm_count": 10, "nv_h": 42.0, "nv_d": 32.0, "nv_a": 26.0, "nv_o25": 32.0}, "ref": {"verified": False}}
+    pk_u_cardu, _ = _select_best_autonomous_market("Lyon", "Lillestrom", True, "Lyon", "1X", 52, 50, "LYO -115", -115, 2.5, m4_low_goal, fr_surg, "", "", "🏆 UEFA AVRUPA LİGİ", rd_low)
+    pk_sb_u35, _ = _select_best_autonomous_market("Sampdoria", "Benevento", True, "Sampdoria", "1X", 52, 50, "SAM -115", -115, 2.5, m4_low_goal, fr_surg, "", "", "İTALYA SERIE B", rd_low)
+    pk_br_u35, _ = _select_best_autonomous_market("Coritiba", "Flamengo", True, "Coritiba", "1X", 52, 50, "COR -115", -115, 2.5, m4_low_goal, fr_surg, "", "", "BREZİLYA SERIE A", rd_low)
+
+    ok_u_o25 = not ("2.5" in str(pk_u_o25) and ("Üst" in str(pk_u_o25) or "Ü" in str(pk_u_o25)))
+    ok_u_cardu = not ("Kart" in str(pk_u_cardu) and "Alt" in str(pk_u_cardu))
+    ok_sb_u35 = not ("3.5" in str(pk_sb_u35) and ("Alt" in str(pk_sb_u35) or "A" in str(pk_sb_u35)))
+    ok_br = (not ("3.5" in str(pk_br_u35) and ("Alt" in str(pk_br_u35) or "A" in str(pk_br_u35)))) and (not ("İlk Yarı 1.5" in str(pk_br_u35) and "Alt" in str(pk_br_u35)))
+
+    if ok_u_o25 and ok_u_cardu and ok_sb_u35 and ok_br:
+        passed += 1
+    else:
+        failed_cases.append(f"M6416_SurgicalFilters(u_o25={pk_u_o25}, u_cardu={pk_u_cardu}, sb={pk_sb_u35}, br={pk_br_u35})")
+
     return passed, len(test_table) + extra_total, failed_cases
 # ==================== MODÜL 7A/8: 31 LİG/KUPA TARAYICI VE MAÇ İÇİ CANLI İSTATİSTİK OKUYUCU ====================
 _ACTIVE_LEAGUES = [
