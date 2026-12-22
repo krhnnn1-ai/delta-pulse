@@ -6183,13 +6183,14 @@ def _fetch_single_league_sb(item):
     if slug == "tur.cup":
         _ztk_c = MEM.setdefault("tur_cup_af_cache", {})
         _today_iso = now_d.strftime("%Y-%m-%d")
+        _tom_iso = (now_d + timedelta(days=1)).strftime("%Y-%m-%d")
         if time.time() - safe_float(_ztk_c.get("ts"), 0.0) < 900.0 and _ztk_c.get("day") == _today_iso and isinstance(_ztk_c.get("events"), list):
             return slug, lig_adi, kademe, _ztk_c["events"]
         _ztk_evs = []
         if API_FOOTBALL_KEY:
             try:
                 _rj, _ = _af_free_tier_guarded_get(
-                    f"https://v3.football.api-sports.io/fixtures?league=206&season={now_d.year if now_d.month >= 7 else now_d.year - 1}&date={_today_iso}&timezone=Europe/Istanbul",
+                    f"https://v3.football.api-sports.io/fixtures?league=206&season={now_d.year if now_d.month >= 7 else now_d.year - 1}&from={_today_iso}&to={_tom_iso}&timezone=Europe/Istanbul",
                     headers={"x-apisports-key": API_FOOTBALL_KEY}, timeout=4.0, is_priority=True
                 )
                 if isinstance(_rj, dict):
