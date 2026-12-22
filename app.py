@@ -4589,18 +4589,14 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
         # M6.4.16 O25 %64 GÜVEN TABANI: <=%63 bandındaki -10.35 Br sızıntısını keser
         if mkt_t == "O25":
             cand_min_cal = max(cand_min_cal, 64)
-        # M6.4.16 ORTAM BAZLI CERRAHİ FİLTRE: UEFA O25/CARD_U kilidi (CARD_O & BTTS açık) + Brezilya A / İtalya Serie B %68 freni
+        # M6.4.16 ORTAM BAZLI CERRAHİ FİLTRE: UEFA (O25/CARD_U), İtalya Serie B (U35), Brezilya Serie A (U35/HT_U15)
         _lig_u = str(lig_adi).upper()
         if "UEFA" in _lig_u and mkt_t in ("O25", "CARD_U"):
             cand_min_cal = 99
-        if ("BREZİLYA" in _lig_u or "SERIE B" in _lig_u):
-            cand_min_cal = max(cand_min_cal, 68)
-        # M6.4.16 UEFA KORNER KİLİDİ & GÜVEN TAVANI: UEFA kupalarında COR_O/COR_U ana seçim kapatılır, yerel liglerde tavan %72 yapılır
-        if mkt_t in ("COR_O", "COR_U"):
-            if "UEFA" in str(lig_adi).upper():
-                cand_min_cal = 99
-            elif cal_p > 72:
-                cal_p = 72
+        elif "SERIE B" in _lig_u and mkt_t == "U35":
+            cand_min_cal = 99
+        elif ("BREZİLYA" in _lig_u or "BREZILYA" in _lig_u) and mkt_t in ("U35", "HT_U15", "IY_U15"):
+            cand_min_cal = 99
         if cal_p < cand_min_cal or ev_pct < cand_min_ev:
             rejected_watch.append((cal_p, pk_lbl, p_mod, p_mkt, w_saha_pct))
             continue
