@@ -4563,7 +4563,14 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
         elif mkt_t == "U25":
             cand_min_cal = 64 if has_ab_support else 66
         elif mkt_t == "COR_O":
-            cand_min_cal = 60 if (((in_a and in_b) or has_shelter) and has_real_sub_odd and chk_o >= 1.45) else 66
+            if chk_o < 1.45:
+                cand_min_cal = 99
+            elif ((in_a and in_b) or has_shelter) and has_real_sub_odd:
+                cand_min_cal = 60
+            elif has_real_sub_odd:
+                cand_min_cal = 67
+            else:
+                cand_min_cal = 70
         elif mkt_t == "CARD_O":
             cand_min_cal = 56 if (in_a and in_b) or has_shelter else 59
         elif mkt_t in ("WIN", "COMBO_WIN_O15", "TEAM_O15", "BTTS_NO", "CARD_U", "DC_O15"):
@@ -4597,6 +4604,8 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
         if mkt_t in ("COR_O", "COR_U"):
             if "UEFA" in str(lig_adi).upper():
                 cand_min_cal = 99
+            elif mkt_t == "COR_O" and cal_p > 70:
+                cal_p = 70
             elif cal_p > 72:
                 cal_p = 72
         # M6.4.16 O25/U25/TEAM_O15 %64 GÜVEN TABANI: <=%63 bandındaki sızıntıyı keser
