@@ -6247,6 +6247,33 @@ def _fetch_single_league_sb(item):
                             "displayClock": _eps if "'" in _eps else ("HT" if _eps_u == "HT" else "0'"),
                             "type": {"state": _state, "completed": _comp, "shortDetail": _eps_u or "NS"}
                         }
+                        def _ztk_tier_pwr(nm):
+                            s = str(nm or "").lower().replace("ı", "i").replace("ş", "s").replace("ğ", "g").replace("ü", "u").replace("ö", "o").replace("ç", "c")
+                            if any(k in s for k in ("galatasaray", "fenerbahce", "besiktas", "trabzonspor", "basaksehir")):
+                                return 90.0
+                            if any(k in s for k in ("samsun", "goztepe", "eyup", "konya", "alanya", "antalya", "rize", "kasimpasa", "gaziantep", "kayseri", "sivas", "hatay", "bodrum", "adana demir", "kocaeli", "genclerbirligi", "karagumruk")):
+                                return 76.0
+                            if any(k in s for k in ("amed", "bandirma", "erzurum", "umraniye", "ankaragucu", "sakarya", "pendik", "manisa", "bolu", "corum", "kecioren", "igdir", "istanbulspor", "erok", "adanaspor", "sanliurfa", "bursaspor", "vanspor", "sariyer")):
+                                return 62.0
+                            return 46.0
+                        _hp, _ap = _ztk_tier_pwr(_hn), _ztk_tier_pwr(_an)
+                        _diff = (_hp + 4.0) - _ap
+                        _p_h_raw = max(0.06, min(0.94, 1.0 / (1.0 + 10.0 ** (-_diff / 28.0))))
+                        _p_d = max(0.08, 0.28 - abs(_diff) * 0.0045)
+                        _p_home = max(0.04, min(0.90, _p_h_raw * (1.0 - _p_d)))
+                        _p_away = max(0.04, min(0.90, (1.0 - _p_h_raw) * (1.0 - _p_d)))
+                        _h_ml = -int(round((_p_home / (1.0 - _p_home)) * 100)) if _p_home >= 0.5 else int(round(((1.0 - _p_home) / _p_home) * 100))
+                        _a_ml = -int(round((_p_away / (1.0 - _p_away)) * 100)) if _p_away >= 0.5 else int(round(((1.0 - _p_away) / _p_away) * 100))
+                        _ou_line = 3.5 if abs(_hp - _ap) >= 35.0 else (3.0 if abs(_hp - _ap) >= 20.0 else 2.5)
+                        _fav_abbr = _hn[:3].upper() if _p_home >= _p_away else _an[:3].upper()
+                        _fav_ml = _h_ml if _p_home >= _p_away else _a_ml
+                        _proxy_odds = [{
+                            "provider": {"name": "ZTK-TierProxy"},
+                            "details": f"{_fav_abbr} {_fav_ml}",
+                            "overUnder": _ou_line,
+                            "homeTeamOdds": {"moneyLine": _h_ml},
+                            "awayTeamOdds": {"moneyLine": _a_ml}
+                        }]
                         _ztk_evs.append({
                             "id": f"ls_{_eid}",
                             "date": _ev_dt,
@@ -6256,7 +6283,7 @@ def _fetch_single_league_sb(item):
                                 "id": f"ls_{_eid}",
                                 "date": _ev_dt,
                                 "status": _st_obj,
-                                "odds": [],
+                                "odds": _proxy_odds,
                                 "competitors": [
                                     {"homeAway": "home", "id": str(_t1.get("ID") or ""), "score": _hs, "team": {"id": str(_t1.get("ID") or ""), "displayName": _hn, "name": _hn, "abbreviation": _hn[:3].upper()}},
                                     {"homeAway": "away", "id": str(_t2.get("ID") or ""), "score": _as, "team": {"id": str(_t2.get("ID") or ""), "displayName": _an, "name": _an, "abbreviation": _an[:3].upper()}},
