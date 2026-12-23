@@ -833,7 +833,7 @@ _ODDS_API_SPORTS = [
 
 def _fetch_single_odds_sport(sp_key):
     # M6.4.9.1: btts (Karşılıklı Gol Var/Yok) pazarı doğrudan 4-Kıta The-Odds-API sorgusuna eklendi; desteklemeyen ligde otomatik h2h,spreads,totals yedeğine düşer!
-    url = f"https://api.the-odds-api.com/v4/sports/{sp_key}/odds/?regions=eu,uk,us,au&markets=h2h,spreads,totals,btts&oddsFormat=decimal&apiKey={ODDS_API_KEY}"
+    url = f"https://api.the-odds-api.com/v4/sports/{sp_key}/odds/?regions=eu,uk&markets=h2h,spreads,totals,btts&oddsFormat=decimal&apiKey={ODDS_API_KEY}"
     try:
         r = HTTP_SESSION.get(url, timeout=4.0)
         if r.status_code == 200:
@@ -844,14 +844,14 @@ def _fetch_single_odds_sport(sp_key):
             return None, [], 404
     except Exception:
         pass
-    url_std = f"https://api.the-odds-api.com/v4/sports/{sp_key}/odds/?regions=eu,uk,us,au&markets=h2h,spreads,totals&oddsFormat=decimal&apiKey={ODDS_API_KEY}"
+    url_std = f"https://api.the-odds-api.com/v4/sports/{sp_key}/odds/?regions=eu,uk&markets=h2h,spreads,totals&oddsFormat=decimal&apiKey={ODDS_API_KEY}"
     try:
         r = HTTP_SESSION.get(url_std, timeout=3.6)
         if r.status_code == 200:
             return r.headers.get("x-requests-remaining"), (r.json() or []), 200
         if r.status_code in (401, 402, 429):
             return r.headers.get("x-requests-remaining") or f"HTTP_{r.status_code}", [], r.status_code
-        url_fb = f"https://api.the-odds-api.com/v4/sports/{sp_key}/odds/?regions=eu,uk,us,au&markets=h2h,totals&oddsFormat=decimal&apiKey={ODDS_API_KEY}"
+        url_fb = f"https://api.the-odds-api.com/v4/sports/{sp_key}/odds/?regions=eu,uk&markets=h2h,totals&oddsFormat=decimal&apiKey={ODDS_API_KEY}"
         r2 = HTTP_SESSION.get(url_fb, timeout=3.2)
         if r2.status_code == 200:
             return r2.headers.get("x-requests-remaining"), (r2.json() or []), 200
@@ -870,7 +870,7 @@ def _fetch_odds_api_global_map():
     if now_ts < safe_float(oa_cache.get("circuit_until"), 0.0):
         return oa_cache.get("data") or {}
     sample_v = next(iter((oa_cache.get("data") or {}).values()), {})
-    if now_ts - safe_float(oa_cache.get("ts"), 0.0) < 1200.0 and oa_cache.get("data") and "nv_btts" in sample_v:
+    if now_ts - safe_float(oa_cache.get("ts"), 0.0) < 3600.0 and oa_cache.get("data") and "nv_btts" in sample_v:
         return oa_cache["data"]
     if not ODDS_API_KEY:
         return oa_cache.get("data") or {}
@@ -881,8 +881,16 @@ def _fetch_odds_api_global_map():
         if now_ts < safe_float(oa_cache.get("circuit_until"), 0.0):
             return oa_cache.get("data") or {}
         sample_v = next(iter((oa_cache.get("data") or {}).values()), {})
-        if now_ts - safe_float(oa_cache.get("ts"), 0.0) < 1200.0 and oa_cache.get("data") and "nv_btts" in sample_v:
+        if now_ts - safe_float(oa_cache.get("ts"), 0.0) < 3600.0 and oa_cache.get("data") and "nv_btts" in sample_v:
             return oa_cache["data"]
+        _oa_day = time.strftime("%Y-%m-%d")
+        if oa_cache.get("day") != _oa_day:
+            oa_cache["day"] = _oa_day
+            oa_cache["daily_scans"] = 0
+        if safe_int(oa_cache.get("daily_scans"), 0) >= 4:
+            oa_cache["remaining_quota"] = f"🛡️GünlükLimit(4/4)"
+            return oa_cache.get("data") or {}
+        oa_cache["daily_scans"] = safe_int(oa_cache.get("daily_scans"), 0) + 1
         return _fetch_odds_api_global_map_locked(oa_cache, now_ts)
 
 def _fetch_odds_api_global_map_locked(oa_cache, now_ts):
@@ -890,9 +898,14 @@ def _fetch_odds_api_global_map_locked(oa_cache, now_ts):
     # Önce tek bir kontrol isteği (probe) ile kotanın ve ağın açık olup olmadığını 0.4 sn'de doğrula!
     probe_rem, probe_items, probe_code = _fetch_single_odds_sport(_ODDS_API_SPORTS[0])
     if probe_code in (401, 402, 429):
-        oa_cache["circuit_until"] = now_ts + 1800.0
+        oa_cache["circuit_until"] = now_ts + 21600.0
         oa_cache["ts"] = now_ts
         oa_cache["remaining_quota"] = f"⚡AF-4KıtaYedekAktif(OA:{probe_code})"
+        return new_map
+    if probe_rem is not None and str(probe_rem).isdigit() and int(probe_rem) <= 25:
+        oa_cache["circuit_until"] = now_ts + 21600.0
+        oa_cache["ts"] = now_ts
+        oa_cache["remaining_quota"] = f"🛡️DüşükKotaKilidi({probe_rem})"
         return new_map
     if probe_code == 0:
         oa_cache["circuit_until"] = now_ts + 120.0
