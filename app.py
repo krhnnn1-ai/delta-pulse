@@ -4485,10 +4485,18 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
         if mkt_t == "BTTS_YES" and p_mkt > 12.0 and p_mkt < 55.5:
             rejected_watch.append((int(round(p_fin)), pk_lbl, p_mod, p_mkt, w_saha_pct))
             continue
-        # M6.4.10 ORANSIZ (BÜRO:—) KGV KİLİDİ: Piyasa teyidi olmayan KG Var maç önünden elenir
+        # M6.4.16 ÜCRETSİZ ESPN + SAHA YEDEK MODU (The Odds API / AF kotası kapalıyken Q:A/B gerçek ESPN oranlı maçları kilitlemez)
+        _espn_free_fallback = bool(
+            not oa_d and not af_d
+            and "(ProxyOran)" not in str(disp_odd)
+            and dq_grade in ("A", "B")
+            and not side_trap and not ou_trap
+        )
+        # M6.4.10 ORANSIZ (BÜRO:—) KGV KİLİDİ: Piyasa teyidi olmayan KG Var maç önünden elenir (ESPN yedek modunda güçlü A+B mutabakatı hariç)
         if mkt_t == "BTTS_YES" and p_mkt <= 12.0:
-            rejected_watch.append((int(round(p_fin)), pk_lbl, p_mod, p_mkt, w_saha_pct))
-            continue
+            if not (_espn_free_fallback and p_mod >= 62.0 and compat["state"] in ("EXACT_CONSENSUS", "COMPATIBLE_BRIDGE")):
+                rejected_watch.append((int(round(p_fin)), pk_lbl, p_mod, p_mkt, w_saha_pct))
+                continue
         # M6.4.10 CARD_O BÜRO MAKAS KİLİDİ: Büro <%64 veya Saha-Büro makası >=10p ise Kart Üst elenir
         if mkt_t == "CARD_O" and p_mkt > 12.0 and (p_mkt < 64.0 or (p_mod - p_mkt) >= 10.0):
             rejected_watch.append((int(round(p_fin)), pk_lbl, p_mod, p_mkt, w_saha_pct))
@@ -4506,11 +4514,12 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
         has_real_sub_odd = (eu_o_direct > 1.04)
         odd_src_type = "DIRECT_BOOK" if has_real_sub_odd else ("SYNTHETIC_COMBO" if eu_o_syn > 1.04 else "FIELD_MODEL")
 
-        # M6.4.12 3-KATMANLI PAZAR MİMARİSİ (Ana / Sentetik / Yan Pazar)
+        # M6.4.12 3-KATMANLI PAZAR MİMARİSİ (Ana / Sentetik / Yan Pazar) + Ücretsiz ESPN Yedek Modu
         if mkt_t in ("WIN", "O25", "U25", "BTTS_YES", "BTTS_NO"):
             if not has_real_sub_odd or p_mkt <= 12.0:
-                rejected_watch.append((cal_p, pk_lbl, p_mod, p_mkt, w_saha_pct))
-                continue
+                if not (_espn_free_fallback and cal_p >= 62 and compat["state"] in ("EXACT_CONSENSUS", "COMPATIBLE_BRIDGE", "FIELD_LEAD")):
+                    rejected_watch.append((cal_p, pk_lbl, p_mod, p_mkt, w_saha_pct))
+                    continue
         elif is_prop_axis:
             if not has_real_sub_odd and not (has_shelter and cal_p >= 68):
                 rejected_watch.append((cal_p, pk_lbl, p_mod, p_mkt, w_saha_pct))
@@ -4518,8 +4527,9 @@ def _select_best_autonomous_market(h_name, a_name, is_home_fav, fav_team, dc_tag
         else:
             has_syn_ok = (eu_o_syn > 1.04 and syn_mkt_p > 12.0)
             if not has_real_sub_odd and not has_syn_ok:
-                rejected_watch.append((cal_p, pk_lbl, p_mod, p_mkt, w_saha_pct))
-                continue
+                if not (_espn_free_fallback and cal_p >= 62 and compat["state"] in ("EXACT_CONSENSUS", "COMPATIBLE_BRIDGE")):
+                    rejected_watch.append((cal_p, pk_lbl, p_mod, p_mkt, w_saha_pct))
+                    continue
         # M6.4.12 V7 TUZAK KORUMASI (side_disagree): Sadece gerçek büro olasılığı varken favori çatışmasını bloklar
         if mkt_t in ("WIN", "COMBO_WIN_O15", "COMBO_WIN_O25") and p_mkt > 12.0 and ((p_mod >= 50.0 and p_mkt < 45.0) or (p_mkt >= 50.0 and p_mod < 45.0)):
             rejected_watch.append((cal_p, pk_lbl, p_mod, p_mkt, w_saha_pct))
@@ -7352,11 +7362,21 @@ def render_main_bulletin(tier="NORMAL", is_patron_mode=False):
         reg_b_str = str(trap_card.get("reg_badge") or "")
         pick_odd_src = str(m4_d.get("odd_source") or "")
         unpriced_prop_pick = bool(pk_mkt_t in ("COR_O", "COR_U", "CARD_O", "CARD_U") and pick_odd_src == "FIELD_MODEL")
-        has_verified_books = bool(
-            (safe_int(trap_card.get("tot_bms"), 0) >= 1 or bool(unit_a_card.get("has_deep_books")))
-            and ("KısmiVeri" not in reg_b_str)
+        _espn_fb_card_ok = bool(
+            dq_g_card in ("A", "B")
             and ("(ProxyOran)" not in odd_txt)
             and (not unpriced_prop_pick)
+            and both_ab_ok
+            and (not is_pass_card)
+        )
+        has_verified_books = bool(
+            (
+                (safe_int(trap_card.get("tot_bms"), 0) >= 1 or bool(unit_a_card.get("has_deep_books")))
+                and ("KısmiVeri" not in reg_b_str)
+                and ("(ProxyOran)" not in odd_txt)
+                and (not unpriced_prop_pick)
+            )
+            or _espn_fb_card_ok
         )
         tier_cls, tier_pill, pill_col = classify_prematch_card_tier(
             m["conf"], dec_u, dq_g_card, is_pass_card, has_hard_warn, both_ab_ok, has_verified_books, shelter_tag
