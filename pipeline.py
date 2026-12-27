@@ -91,14 +91,26 @@ def fetch_odds_api_map(api_key: str) -> dict:
         print("⚠️ THE_ODDS_API_KEY tanımlı değil, oran çekimi atlanıyor.")
         return {}
 
+    # Ön yoklama (Probe): kota bitik veya <= 50 ise kalan 18 lige hiç istek atma
+    try:
+        r_chk = SESSION.get(f"https://api.the-odds-api.com/v4/sports/?apiKey={api_key}", timeout=5.0)
+        rem_h = r_chk.headers.get("x-requests-remaining")
+        if r_chk.status_code in (401, 402, 429) or (rem_h is not None and str(rem_h).isdigit() and int(rem_h) <= 50):
+            print(f"🛡️ OddsAPI kota freni devrede (HTTP:{r_chk.status_code} | Kalan:{rem_h}) — tarama atlandı.")
+            return {}
+    except Exception:
+        return {}
+
     def _one(sp):
-        url = f"https://api.the-odds-api.com/v4/sports/{sp}/odds/?regions=eu,uk,us,au&markets=h2h,totals,btts&oddsFormat=decimal&apiKey={api_key}"
+        url = f"https://api.the-odds-api.com/v4/sports/{sp}/odds/?regions=eu,uk&markets=h2h,totals,btts&oddsFormat=decimal&apiKey={api_key}"
         try:
             r = SESSION.get(url, timeout=6.0)
             if r.status_code == 200:
                 return r.json() or []
+            if r.status_code in (401, 402, 429):
+                return []
             if r.status_code == 422:
-                url2 = f"https://api.the-odds-api.com/v4/sports/{sp}/odds/?regions=eu,uk,us,au&markets=h2h,totals&oddsFormat=decimal&apiKey={api_key}"
+                url2 = f"https://api.the-odds-api.com/v4/sports/{sp}/odds/?regions=eu,uk&markets=h2h,totals&oddsFormat=decimal&apiKey={api_key}"
                 r2 = SESSION.get(url2, timeout=5.0)
                 if r2.status_code == 200:
                     return r2.json() or []
@@ -204,7 +216,13 @@ def run_pipeline():
     print(f"🚀 [V7 Pipeline] Başlatıldı: {now_utc.isoformat()}")
     db = SupabaseV7Client()
     oa_key = os.environ.get("THE_ODDS_API_KEY", "").strip()
-    oa_map = fetch_odds_api_map(oa_key)
+    _force_oa = os.environ.get("FORCE_ODDS_API", "").strip() == "1"
+    _in_oa_window = (now_utc.minute < 15 and now_utc.hour in (8, 12, 16, 20))
+    if _force_oa or _in_oa_window:
+        oa_map = fetch_odds_api_map(oa_key)
+    else:
+        print(f"🛡️ OddsAPI pencere dışı (UTC {now_utc.strftime('%H:%M')}) — 0 kredi ile sadece ESPN/FT akışı çalışıyor.")
+        oa_map = {}
     print(f"🌍 4-Kıta OddsAPI haritası: {len(oa_map)} maç")
 
     match_rows = []
