@@ -2238,7 +2238,7 @@ def fetch_and_analyze_roster(args):
         roster_cache[ev_id] = res
     return match_title, res
 # ==================== MODÜL 3A/8: İDDAA GERÇEK BAREM ÇÖZÜCÜ, YASAL MARJ ÇEVİRİCİ VE VERİ KALİTESİ ====================
-MODEL_VERSION = "M6.4.10_JOINT_GRID_BSS_ATOMIC"
+MODEL_VERSION = "M6.4.16_FREE_FALLBACK"
 
 LEAGUE_GOAL_AVG = {
     "ned.2": 3.10, "ger.1": 3.05, "ned.1": 3.00, "ger.2": 2.92,
@@ -7490,6 +7490,7 @@ def run_m50_spectrum_audit(fin_list):
     all_ft_tot, pass_ft_tot = 0, 0
     net_units, ak_units = 0.0, 0.0
     flt_w, flt_t, flt_units = 0, 0, 0.0
+    cln_w, cln_t, cln_units = 0, 0, 0.0
     brier_sum, logloss_sum = 0.0, 0.0
     mc_brier_sum, mc_logloss_sum, mc_n = 0.0, 0.0, 0
     fav_w_cnt, fav_d_cnt, fav_l_cnt = 0, 0, 0
@@ -7761,18 +7762,26 @@ def run_m50_spectrum_audit(fin_list):
                 ak_units += (m_odd - 1.0)
             else:
                 ak_units -= 1.0
-        if m_conf >= 70 and m_odd >= 1.30:
+        if m_conf >= 70 and m_odd >= 1.45:
             flt_t += 1
             if won:
                 flt_w += 1
                 flt_units += (m_odd - 1.0)
             else:
                 flt_units -= 1.0
+        if v_short.startswith("M6.4.16") or v_short.startswith("M6.5") or v_short.startswith("V7"):
+            cln_t += 1
+            if won:
+                cln_w += 1
+                cln_units += (m_odd - 1.0)
+            else:
+                cln_units -= 1.0
 
     tot = max(1, valid_tot)
     roi_pct = round((net_units / tot) * 100.0, 1) if valid_tot > 0 else 0.0
     ak_roi_pct = round((ak_units / max(1, ak_t)) * 100.0, 1) if ak_t > 0 else 0.0
     flt_roi_pct = round((flt_units / max(1, flt_t)) * 100.0, 1) if flt_t > 0 else 0.0
+    cln_roi_pct = round((cln_units / max(1, cln_t)) * 100.0, 1) if cln_t > 0 else 0.0
     cal_str = " | ".join(f"{bk}:{bv[0]}/{bv[1]}(%{int(round(bv[0]*100.0/bv[1]))})" for bk, bv in cal_bands.items() if bv[1] > 0) or "Veri Bekleniyor"
     dq_str = " | ".join(f"Q:{qk}:{qv[0]}/{qv[1]}(%{int(round(qv[0]*100.0/qv[1]))})" for qk, qv in dq_stats.items() if qv[1] > 0) or "—"
     fav_tot_3w = fav_w_cnt + fav_d_cnt + fav_l_cnt
@@ -7791,6 +7800,8 @@ def run_m50_spectrum_audit(fin_list):
         "ak_u": round(ak_units, 2), "ak_roi": ak_roi_pct,
         "flt_w": flt_w, "flt_t": flt_t, "flt_r": int(round(flt_w * 100.0 / max(1, flt_t))) if flt_t > 0 else 0,
         "flt_u": round(flt_units, 2), "flt_roi": flt_roi_pct,
+        "cln_w": cln_w, "cln_t": cln_t, "cln_r": int(round(cln_w * 100.0 / max(1, cln_t))) if cln_t > 0 else 0,
+        "cln_u": round(cln_units, 2), "cln_roi": cln_roi_pct,
         "brier": round(brier_sum / tot, 4) if valid_tot > 0 else 0.0,
         "logloss": round(logloss_sum / tot, 4) if valid_tot > 0 else 0.0,
         "mc_brier": mc_brier_val, "mc_logloss": mc_ll_val, "mc_n": mc_n,
@@ -7898,7 +7909,8 @@ if st.session_state.get("patron_unlocked"):
         aud = run_m50_spectrum_audit(all_finished_matches)
         if aud:
             aud_lines = [
-                f"🎯 OYNANABİLİR SÜZGEÇ (%70+ Güven & Min @1.30+): {aud['flt_w']}/{aud['flt_t']} (%{aud['flt_r']}) • Net Kâr: {aud['flt_u']:+.2f} Birim (ROI: {aud['flt_roi']:+.1f}%)",
+                f"🎯 OYNANABİLİR SÜZGEÇ (%70+ Güven & Min @1.45+): {aud['flt_w']}/{aud['flt_t']} (%{aud['flt_r']}) • Net Kâr: {aud['flt_u']:+.2f} Birim (ROI: {aud['flt_roi']:+.1f}%)",
+                (f"🆕 TEMİZ DÖNEM KARNESİ (M6.4.16+): {aud['cln_w']}/{aud['cln_t']} (%{aud['cln_r']}) • Net Kâr: {aud['cln_u']:+.2f} Birim (ROI: {aud['cln_roi']:+.1f}%)" if aud.get("cln_t", 0) > 0 else "🆕 TEMİZ DÖNEM KARNESİ (M6.4.16+): Veri Toplanıyor (Yeni Maçlarla Başlar)"),
                 f"🔬 M6.4.10 SEÇİLEN BAHİS KARNESİ ({aud['tot']} Bahis | +{aud['pass_ft_tot']} PAS Arşivi = {aud['all_ft_tot']} Toplam Maç): {aud['w']}/{aud['tot']} (%{aud['r']}) • Sabit Kasa Net: {aud['net_u']:+.2f} Birim (ROI: {aud['roi']:+.1f}%)",
                 f"💎 ANA KASA PERFORMANSI: {aud['ak_w']}/{aud['ak_t']} (%{aud['ak_r']}) • Ana Kasa Net: {aud['ak_u']:+.2f} Birim (ROI: {aud['ak_roi']:+.1f}%)",
                 "🎯 SEÇİLEN PAZAR İSABETİ: " + " | ".join(f"{k}:{v[0]}/{v[1]}(%{int(round(v[0]*100.0/v[1]))})" for k, v in aud["mkt_stats"].items() if v[1] > 0),
