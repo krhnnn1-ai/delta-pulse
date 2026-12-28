@@ -1776,7 +1776,7 @@ def fetch_last_match_twin(slug, team_id, current_ev_id, curr_starters, curr_tac,
 
     lig_half = (LEAGUE_GOAL_AVG.get(slug, 2.52) / 2.0) if "LEAGUE_GOAL_AVG" in globals() else 1.26
     res = {
-        "rot_cnt": 0, "def_shift": False, "wing_drop": False,
+        "rot_cnt": 0, "rot_def": 0, "rot_att": 0, "def_shift": False, "wing_drop": False,
         "xg_avg": round(lig_half, 2), "sot_avg": 3.8, "sh_avg": 11.2, "cor_avg": 4.7,
         "foul_avg": 11.2, "card_avg": 2.0, "rest_days": 6, "wing_impact": 0, "emp_n": 0,
         "main_gk": "", "data_source": "LEAGUE_PRIOR"
@@ -1831,6 +1831,7 @@ def fetch_last_match_twin(slug, team_id, current_ev_id, curr_starters, curr_tac,
                         missing_stat_ev_ids.add(ev_item_id)
 
                 core_counts = {}
+                core_pos = {}
                 gk_counts = {}
                 ev_sum_cache = MEM.setdefault("event_summary_cache", {})
                 for p_ev in last_5:
@@ -1857,6 +1858,8 @@ def fetch_last_match_twin(slug, team_id, current_ev_id, curr_starters, curr_tac,
                                             pos_a = str(((a.get("position") or ath_o.get("position") or {}).get("abbreviation")) or "").upper()
                                             if nm:
                                                 core_counts[nm] = core_counts.get(nm, 0) + 1
+                                                if pos_a:
+                                                    core_pos[nm] = pos_a
                                                 if pos_a in ("G", "GK"):
                                                     gk_counts[nm] = gk_counts.get(nm, 0) + 1
 
@@ -1928,6 +1931,7 @@ def fetch_last_match_twin(slug, team_id, current_ev_id, curr_starters, curr_tac,
 
                     sample_m_cnt = max(1, len(last_5))
                     weighted_missing = 0.0
+                    miss_def, miss_att = 0, 0
                     top_core = sorted(core_counts.items(), key=lambda item: item[1], reverse=True)[:11]
                     if sample_m_cnt >= 2 and len(top_core) >= 7:
                         for c_nm, c_freq in top_core:
@@ -1935,8 +1939,16 @@ def fetch_last_match_twin(slug, team_id, current_ev_id, curr_starters, curr_tac,
                                 continue
                             if not _player_in_xi(c_nm, curr_starters):
                                 weighted_missing += (1.0 if c_freq >= 4 else (0.75 if c_freq == 3 else 0.40))
+                                cp = str(core_pos.get(c_nm) or "").upper()
+                                if c_freq >= 3:
+                                    if cp.startswith("D") or cp in ("CB", "LB", "RB", "WB", "SW"):
+                                        miss_def += 1
+                                    elif cp.startswith("F") or cp in ("ST", "CF", "LW", "RW", "SS"):
+                                        miss_att += 1
                     rot = min(7, int(round(weighted_missing)))
                     res["rot_cnt"] = rot
+                    res["rot_def"] = miss_def
+                    res["rot_att"] = miss_att
                     res["def_shift"] = (rot >= 5)
                     res["wing_drop"] = (rot >= 5)
                     res["wing_impact"] = -min(4, max(1, rot - 3)) if rot >= 5 else 0
@@ -2014,7 +2026,7 @@ def analyze_lineup(roster_obj, team_name, mom, is_fav, slug, current_ev_id, fall
     return {
         "ovr": ovr_r, "def": emp_def, "pas": emp_pas, "dri": emp_dri, "sho": emp_sho,
         "tac": tac, "tac_verified": tac_verified,
-        "rot_gk": gk_rotated, "rot_cnt": hist.get("rot_cnt", 0),
+        "rot_gk": gk_rotated, "rot_cnt": hist.get("rot_cnt", 0), "rot_def": hist.get("rot_def", 0), "rot_att": hist.get("rot_att", 0),
         "cor_avg": cor_val, "hist": hist,
         "starters": starters[:11], "bench": bench[:7], "has_real_xi": has_real_xi
     }
@@ -5081,24 +5093,50 @@ def compute_post_lineup_evolution_and_props(match_key, is_off, h_name, a_name, h
     if is_banned_non_iddaa_market(old_pick):
         old_pick = pick
     fav_info = ((r_data or {}).get("h") if fav_is_home else (r_data or {}).get("a")) or {}
+    opp_info = ((r_data or {}).get("a") if fav_is_home else (r_data or {}).get("h")) or {}
     rot_cnt = safe_int(fav_info.get("rot_cnt"), 0)
+    fav_rot_def = safe_int(fav_info.get("rot_def"), 0)
+    fav_rot_att = safe_int(fav_info.get("rot_att"), 0)
+    fav_rot_gk = bool(fav_info.get("rot_gk"))
+    opp_rot_def = safe_int(opp_info.get("rot_def"), 0)
+    opp_rot_gk = bool(opp_info.get("rot_gk"))
     mkt_now = _classify_pick_market_type(pick)
 
-    # M6.4.9 AKILLI KADRO EVRİMİ:
-    # - Gerçek ağır rotasyon (5+ eksik çekirdek) sadece Taraf/Kombo bahislerinden -2p/-3p kırar; Gol/KG/Kart bahislerini öldürmez!
-    if rot_cnt <= 2 and "NET PAS" not in str(pick):
-        conf = min(dq_max, conf + 1)
-        if "✅ÇekirdekKadro" not in disp_odd:
-            disp_odd += " ✅ÇekirdekKadro(+1p)"
-    elif rot_cnt >= 5 and "NET PAS" not in str(pick):
-        drop_pts = min(3, rot_cnt - 3) if mkt_now in ("WIN", "COMBO_WIN_O15", "TEAM_O15", "DC_O15") else 1
-        conf = max(50, conf - drop_pts)
-        if f"🧬Rotasyon(-{drop_pts}p)" not in disp_odd:
-            disp_odd += f" 🧬Rotasyon(-{drop_pts}p)"
-        if conf < 56 and mkt_now in ("WIN", "COMBO_WIN_O15"):
-            pick = "⏭️ NET PAS (Avantaj Yok)"
-            m4["is_pass"] = True
-            m4["market_code"] = "PASS"
+    # M6.4.17 CONFIRMED_XI MEVKİ BAZLI KARAR MOTORU (Kaleci / Savunma / Hücum ayrımı)
+    if "NET PAS" not in str(pick):
+        if rot_cnt <= 2 and fav_rot_att == 0 and not fav_rot_gk:
+            conf = min(dq_max, conf + 1)
+            if "✅ÇekirdekKadro" not in disp_odd:
+                disp_odd += " ✅ÇekirdekKadro(+1p)"
+        if fav_rot_att >= 2 and mkt_now in ("WIN", "COMBO_WIN_O15", "COMBO_WIN_O25", "TEAM_O15", "O25"):
+            conf = max(50, conf - 4)
+            if "⚠️FavHücumEksik" not in disp_odd:
+                disp_odd += f" ⚠️FavHücumEksik({fav_rot_att})"
+            if conf < 58 and mkt_now in ("WIN", "COMBO_WIN_O15", "COMBO_WIN_O25", "TEAM_O15"):
+                pick = "⏭️ NET PAS (Avantaj Yok)"
+                m4["is_pass"] = True
+                m4["market_code"] = "PASS"
+        if (fav_rot_def >= 2 or fav_rot_gk) and "NET PAS" not in str(pick):
+            if mkt_now in ("U25", "BTTS_NO", "WIN"):
+                conf = max(50, conf - 3)
+            elif mkt_now in ("BTTS_YES", "O25"):
+                conf = min(dq_max, conf + 2)
+            if "⚠️FavDefEksik" not in disp_odd:
+                disp_odd += " ⚠️FavDefEksik"
+        if (opp_rot_def >= 2 or opp_rot_gk) and "NET PAS" not in str(pick):
+            if mkt_now in ("O25", "BTTS_YES", "TEAM_O15", "COMBO_WIN_O15", "WIN"):
+                conf = min(dq_max, conf + 2)
+            if "💥RakipDefEksik" not in disp_odd:
+                disp_odd += " 💥RakipDefEksik"
+        if rot_cnt >= 5 and "NET PAS" not in str(pick):
+            drop_pts = min(3, rot_cnt - 3) if mkt_now in ("WIN", "COMBO_WIN_O15", "TEAM_O15", "DC_O15") else 1
+            conf = max(50, conf - drop_pts)
+            if f"🧬Rotasyon(-{drop_pts}p)" not in disp_odd:
+                disp_odd += f" 🧬Rotasyon(-{drop_pts}p)"
+            if conf < 56 and mkt_now in ("WIN", "COMBO_WIN_O15"):
+                pick = "⏭️ NET PAS (Avantaj Yok)"
+                m4["is_pass"] = True
+                m4["market_code"] = "PASS"
 
     if "Korner Üst" in str(pick) and (inj_wing or xray.get("cor_matrix_trap")):
         pick = "⏭️ NET PAS (Avantaj Yok)"
@@ -6663,10 +6701,12 @@ else:
             # maç saati yaklaşıp yan oranlar API'den silindiğinde %63 altı zayıf bir 2.5Ü / KG Var ile EZİLEMEZ!
             if is_off and prev_pre.get("pick") and not is_banned_non_iddaa_market(prev_pre.get("pick")) and "NET PAS" not in str(prev_pre.get("pick")) and safe_int(prev_pre.get("conf"), 0) >= 62:
                 prev_pk = str(prev_pre.get("pick"))
-                fav_rot = safe_int(((r_data.get("h") if m4.get("fav_is_home") else r_data.get("a")) or {}).get("rot_cnt"), 0)
+                _fav_inf_sh = ((r_data.get("h") if m4.get("fav_is_home") else r_data.get("a")) or {})
+                fav_rot = safe_int(_fav_inf_sh.get("rot_cnt"), 0)
+                fav_key_miss = bool(safe_int(_fav_inf_sh.get("rot_att"), 0) >= 2 or safe_int(_fav_inf_sh.get("rot_def"), 0) >= 2 or _fav_inf_sh.get("rot_gk"))
                 heavy_drift_now = bool(m4.get("is_heavy_fav_drift"))
                 def_leak_now = bool("2.5 Gol Alt" in prev_pk and safe_int(m4.get("d_weak"), 15) >= 22)
-                if ("NET PAS" in str(pick) or conf <= safe_int(prev_pre.get("conf"), 62) - 5) and fav_rot < 5 and not heavy_drift_now and not def_leak_now:
+                if ("NET PAS" in str(pick) or conf <= safe_int(prev_pre.get("conf"), 62) - 5) and fav_rot < 5 and not fav_key_miss and not heavy_drift_now and not def_leak_now:
                     pick = prev_pk
                     conf = safe_int(prev_pre.get("conf"), conf)
                     prop_str = prev_pre.get("prop", prop_str)
@@ -7327,7 +7367,7 @@ def render_main_bulletin(tier="NORMAL", is_patron_mode=False):
         disp_upcoming = [m for m in disp_upcoming if m.get("lig") == sel_lig]
 
     if "Saate" in sort_mode:
-        disp_upcoming.sort(key=lambda x: (_match_chrono_key(x), -x.get("conf", 0)))
+        disp_upcoming.sort(key=lambda x: (0 if x.get("is_off") else 1, _match_chrono_key(x), -x.get("conf", 0)))
     elif "Lige Göre" in sort_mode:
         disp_upcoming.sort(key=lambda x: (str(x.get("lig", "")), _match_chrono_key(x), -x.get("conf", 0)))
     elif "Korner Gücüne" in sort_mode:
@@ -7385,8 +7425,10 @@ def render_main_bulletin(tier="NORMAL", is_patron_mode=False):
         ambush_p_disp = safe_int(m4_d.get("ambush_prob") or spec_d.get("MS_O15"), 0)
         if is_pass_card:
             right_pill_txt = f"🔴 PAS • ⏱️1.5Ü Pusu: %{ambush_p_disp}" if m4_d.get("live_o15_ambush") else "🔴 NET PAS (Avantaj Yok)"
+        elif m.get("is_off"):
+            right_pill_txt = f"✅ {tier_pill} • %{m['conf']} ({dec_u}p)"
         else:
-            right_pill_txt = f"{tier_pill} • %{m['conf']} ({dec_u}p)"
+            right_pill_txt = f"⏳ ÖN ADAY • {tier_pill} • %{m['conf']} ({dec_u}p)"
 
         patron_line = f"<div style='margin-top:5px;padding:5px 8px;background:rgba(13,17,23,0.78);border-left:3px solid #58a6ff;border-radius:4px;font-size:11.5px;color:#e6edf3;'>{psim_ui_str}</div>" if (is_patron_mode and psim_ui_str) else ""
         t_lbl = m.get("tarih_saat") or m.get("saat", "20:00")
